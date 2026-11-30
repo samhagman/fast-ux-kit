@@ -1,11 +1,17 @@
-// A fixed calendar for every test: "today" is always the same day, wherever and whenever the
-// suite runs, so date chips ("Today", "Yesterday"), next occurrences and relative labels never
-// change as real time moves on. The clock still runs: elapsed time is real, so typing groups,
-// timers and debounces behave as they do in the app.
+// A fixed calendar for every test: "today" is always the same day, in the same time zone,
+// wherever and whenever the suite runs, so date chips ("Today", "Yesterday"), next occurrences
+// and relative labels never change as real time moves on. The zone matters too: fixtures name
+// local times such as 02:30 on 8 March 2026, which a US clock change skips, so they read the
+// same only in the zone they were recorded in. The clock still runs: elapsed time is real, so
+// typing groups, timers and debounces behave as they do in the app.
 //
 //   node --import ./tests/harness/clock.mjs --test …   (package.json does this)
 //   TEST_NOW=2026-12-31T23:59 node --test …            (another day, to try one)
+//   TEST_TZ=Asia/Kolkata node --test …                 (another zone, to try one)
 //
+// Set before any date is made; Node reads a changed TZ at once, and test files inherit it.
+process.env.TZ = process.env.TEST_TZ ?? "America/New_York";
+
 const RealDate = globalThis.Date;
 
 if (!RealDate.pinned) {
