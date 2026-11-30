@@ -697,7 +697,7 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
     [key('[role="treeitem"]', "ArrowRight", '[role="treeitem"][aria-expanded="true"]')],
   ),
   NavigationTree: example(
-    "Navigate a document hierarchy. Rows with a link open it; the current page stays highlighted. A badge tone marks the count that needs attention.",
+    "Navigate a document hierarchy. Rows with a link open it; the current page stays highlighted, and its link tells a screen reader it is the current page. A badge tone marks the count that needs attention.",
     () => (
       <div
         className="w-full max-w-xs"
