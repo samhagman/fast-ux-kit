@@ -176,6 +176,28 @@ for (const entry of catalog) {
         "tooltip describes its trigger",
       );
     }
+    if (entry.name === "Badge") {
+      const tags = [
+        ...view.container.querySelectorAll('[data-slot="badge"][data-tone]'),
+      ] as HTMLElement[];
+      assert.deepEqual(
+        tags.map((tag) => [tag.dataset.tone, tag.textContent]),
+        [
+          ["success", "Passing"],
+          ["info", "Queued"],
+          ["warning", "Needs review"],
+          ["error", "Failing"],
+          ["neutral", "Skipped"],
+        ],
+        "status tags carry a tone",
+      );
+      for (const tag of tags) {
+        const icon = tag.firstElementChild;
+        assert.equal(icon?.getAttribute("data-slot"), "badge-icon", "the icon comes first");
+        assert.equal(icon?.getAttribute("aria-hidden"), "true");
+        assert.ok(icon?.querySelector("svg"));
+      }
+    }
   });
 }
 
