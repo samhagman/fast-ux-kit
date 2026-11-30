@@ -1,8 +1,20 @@
 /**
  * A small, dependency-free tokenizer for code listings. It marks comments, strings, numbers and
- * keywords, which is as much colour as an editorial listing wants. It never evaluates anything.
+ * keywords, and in markup the tag names, attribute names and character references, which is as much
+ * colour as an editorial listing wants. It never evaluates anything.
  */
-export type CodeTokenKind = "plain" | "comment" | "string" | "number" | "keyword";
+export type CodeTokenKind =
+  | "plain"
+  | "comment"
+  | "string"
+  | "number"
+  | "keyword"
+  /** An element's name in HTML, SVG, XML or JSX. */
+  | "tag"
+  /** A name given a value: an attribute or JSX prop, or a JSON key. */
+  | "attr"
+  /** A character reference in markup, such as `&amp;`. */
+  | "entity";
 export interface CodeToken {
   readonly kind: CodeTokenKind;
   readonly text: string;
@@ -22,6 +34,8 @@ interface Grammar {
   readonly regex?: boolean;
   /** `@"…"` runs across lines and escapes a quote by doubling it. */
   readonly verbatim?: boolean;
+  /** A string followed by `:` is a key (JSON). */
+  readonly keys?: boolean;
 }
 
 const words = (list: string) => new Set(list.split(" ").filter(Boolean));
@@ -37,7 +51,7 @@ const GRAMMARS: Record<string, Grammar> = {
     objectKeys: true,
     regex: true,
   },
-  json: { line: [], quotes: ['"'], keywords: words("true false null") },
+  json: { line: [], quotes: ['"'], keywords: words("true false null"), keys: true },
   python: {
     line: ["#"],
     quotes: ['"', "'"],
@@ -95,10 +109,24 @@ const ALIASES: Record<string, string> = {
   zsh: "shell",
   cs: "csharp",
   yml: "yaml",
+  html: "markup",
+  htm: "markup",
+  xhtml: "markup",
+  xml: "markup",
+  svg: "markup",
+  md: "markdown",
+  markdown: "markdown",
 };
+/** Script languages that may hold JSX. */
+const JSX = new Set(["tsx", "jsx"]);
 
 const IDENT = /[A-Za-z_$][\w$]*/y;
 const NUMBER = /(?:0[xX][\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)/y;
+const TAG_NAME = /[A-Za-z][\w:.-]*/y;
+const JSX_NAME = /[A-Za-z_$][\w$:.-]*/y;
+const ATTR_NAME = /[^\s"'<>/={}]+/y;
+const UNQUOTED = /[^\s"'=<>`]+/y;
+const ENTITY = /&(?:#\d+|#[xX][\da-fA-F]+|[A-Za-z][A-Za-z\d]*);/y;
 
 // Not `<` or `>`: in markup, `</p>` is far more common than a regex after a comparison.
 const REGEX_AFTER = new Set("(,=:[!&|?{};+-*%~^".split(""));
@@ -112,6 +140,16 @@ const REGEX_AFTER_WORD = new Set([
   "throw",
   "yield",
 ]);
+/** Where JSX may start: after these, `<` can't be a comparison or a type argument. */
+const JSX_AFTER = new Set("(,=:?&|{};[!>".split(""));
+const JSX_AFTER_WORD = new Set(["return", "yield", "default", "case"]);
+
+type Push = (kind: CodeTokenKind, text: string) => void;
+
+const sticky = (pattern: RegExp, code: string, at: number) => {
+  pattern.lastIndex = at;
+  return pattern.exec(code)?.[0] ?? "";
+};
 
 /** Where a regular expression literal starting at `start` ends, or -1 if this `/` is division. */
 function regexEnd(code: string, start: number): number {
@@ -132,18 +170,152 @@ function regexEnd(code: string, start: number): number {
   return -1;
 }
 
-/** Split source into lines of tokens. Unknown languages render as plain text. */
-export function tokenizeCode(source: string, language = "text"): CodeToken[][] {
-  const code = source.replace(/\r\n?/g, "\n");
-  const key = language.toLowerCase();
-  const grammar = GRAMMARS[ALIASES[key] ?? key] ?? GRAMMARS.text!;
+/** Just past the `}` that closes the `{` at `start`, skipping strings and comments, or -1. */
+function braceEnd(code: string, start: number): number {
+  let depth = 0;
+  for (let j = start; j < code.length; j += 1) {
+    const char = code[j]!;
+    if (char === '"' || char === "'" || char === "`") {
+      j += 1;
+      while (j < code.length && code[j] !== char) j += code[j] === "\\" ? 2 : 1;
+    } else if (code.startsWith("//", j)) {
+      const end = code.indexOf("\n", j);
+      j = end === -1 ? code.length : end;
+    } else if (code.startsWith("/*", j)) {
+      const end = code.indexOf("*/", j + 2);
+      j = end === -1 ? code.length : end + 1;
+    } else if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return j + 1;
+    }
+  }
+  return -1;
+}
+
+interface Tag {
+  readonly end: number;
+  readonly name: string;
+  readonly closing: boolean;
+  readonly selfClosing: boolean;
+  readonly tokens: readonly CodeToken[];
+}
+
+/**
+ * Reads the tag that starts with the `<` at `start`, or returns null when it isn't a whole, well
+ * formed tag, so the `<` stays text. In JSX a value may be an expression in braces.
+ */
+function readTag(code: string, start: number, jsx: boolean): Tag | null {
   const tokens: CodeToken[] = [];
-  const push = (kind: CodeTokenKind, text: string) => {
-    if (!text) return;
-    const last = tokens.at(-1);
-    if (last && last.kind === kind) tokens[tokens.length - 1] = { kind, text: last.text + text };
-    else tokens.push({ kind, text });
+  const add = (kind: CodeTokenKind, text: string) => {
+    if (text) tokens.push({ kind, text });
   };
+  let i = start + 1;
+  const closing = code[i] === "/";
+  const mark = !jsx && !closing && (code[i] === "!" || code[i] === "?") ? code[i]! : "";
+  if (closing || mark) i += 1;
+  add("plain", code.slice(start, i));
+  const name = sticky(jsx ? JSX_NAME : TAG_NAME, code, i);
+  if (!name && !(jsx && (code[i] === ">" || (closing && code[i] === ">")))) return null;
+  add("tag", name);
+  i += name.length;
+  for (;;) {
+    const space = sticky(/\s*/y, code, i);
+    add("plain", space);
+    i += space.length;
+    if (i >= code.length) return null;
+    const rest = code.slice(i, i + 2);
+    if (code[i] === ">" || rest === "/>" || (mark === "?" && rest === "?>")) {
+      const close = code[i] === ">" ? ">" : rest;
+      add("plain", close);
+      const selfClosing = close !== ">" || mark !== "";
+      return { end: i + close.length, name, closing, selfClosing, tokens };
+    }
+    if (closing) return null;
+    if (jsx && code[i] === "{") {
+      const end = braceEnd(code, i);
+      if (end === -1) return null;
+      add("plain", "{");
+      lexScript(code.slice(i + 1, end - 1), GRAMMARS.script!, true, (kind, text) =>
+        add(kind, text),
+      );
+      add("plain", "}");
+      i = end;
+      continue;
+    }
+    const attr = sticky(jsx ? JSX_NAME : ATTR_NAME, code, i);
+    if (!attr) return null;
+    add("attr", attr);
+    i += attr.length;
+    const equals = sticky(/\s*=\s*/y, code, i);
+    if (!equals) continue;
+    add("plain", equals);
+    i += equals.length;
+    const quote = code[i];
+    if (quote === '"' || quote === "'") {
+      const end = code.indexOf(quote, i + 1);
+      if (end === -1) return null;
+      add("string", code.slice(i, end + 1));
+      i = end + 1;
+    } else if (jsx && quote === "{") {
+      const end = braceEnd(code, i);
+      if (end === -1) return null;
+      add("plain", "{");
+      lexScript(code.slice(i + 1, end - 1), GRAMMARS.script!, true, (kind, text) =>
+        add(kind, text),
+      );
+      add("plain", "}");
+      i = end;
+    } else {
+      const value = jsx ? "" : sticky(UNQUOTED, code, i);
+      if (!value) return null;
+      add("string", value);
+      i += value.length;
+    }
+  }
+}
+
+/**
+ * JSX from the `<` at `start` to the end of its element: the tag, then its children (text, braced
+ * expressions and nested elements) up to the matching closing tag. Returns where it ends, or -1
+ * when the `<` does not start an element.
+ */
+function lexJsx(code: string, start: number, push: Push): number {
+  const open = readTag(code, start, true);
+  // `<T extends X>(v: T) => v` is a generic arrow function, not an element.
+  if (!open || open.closing || (!open.selfClosing && code[open.end] === "(")) return -1;
+  open.tokens.forEach((token) => push(token.kind, token.text));
+  if (open.selfClosing) return open.end;
+  let depth = 1;
+  let i = open.end;
+  while (i < code.length) {
+    if (code[i] === "{") {
+      const end = braceEnd(code, i);
+      if (end !== -1) {
+        push("plain", "{");
+        lexScript(code.slice(i + 1, end - 1), GRAMMARS.script!, true, push);
+        push("plain", "}");
+        i = end;
+        continue;
+      }
+    }
+    const tag = code[i] === "<" ? readTag(code, i, true) : null;
+    if (tag) {
+      tag.tokens.forEach((token) => push(token.kind, token.text));
+      i = tag.end;
+      if (tag.closing) depth -= 1;
+      else if (!tag.selfClosing) depth += 1;
+      if (depth === 0) return i;
+      continue;
+    }
+    push("plain", code[i]!);
+    i += 1;
+  }
+  return i;
+}
+
+/** The comment, string, number and keyword pass that every script-like grammar shares. */
+function lexScript(code: string, grammar: Grammar, jsx: boolean, push: Push): void {
   /** The last character before `at` that is not a space or tab, and the word it ends, if any. */
   const before = (at: number) => {
     let j = at - 1;
@@ -160,6 +332,15 @@ export function tokenizeCode(source: string, language = "text"): CodeToken[][] {
   };
   let i = 0;
   while (i < code.length) {
+    if (jsx && code[i] === "<") {
+      const { char, word } = before(i);
+      const opens = char === "" || char === "\n" || JSX_AFTER.has(char) || JSX_AFTER_WORD.has(word);
+      const stop = opens ? lexJsx(code, i, push) : -1;
+      if (stop !== -1) {
+        i = stop;
+        continue;
+      }
+    }
     const lineComment = grammar.line.find((mark) => code.startsWith(mark, i));
     const spaced = i === 0 || /\s/.test(code[i - 1]!);
     if (lineComment && (!grammar.spacedComment || spaced)) {
@@ -221,7 +402,7 @@ export function tokenizeCode(source: string, language = "text"): CodeToken[][] {
         continue;
       }
       const stop = Math.min(code.length, closed ? j + close.length : j);
-      push("string", code.slice(i, stop));
+      push(grammar.keys && after(stop) === ":" ? "attr" : "string", code.slice(i, stop));
       i = stop;
       continue;
     }
@@ -255,6 +436,124 @@ export function tokenizeCode(source: string, language = "text"): CodeToken[][] {
     push("plain", code[i]!);
     i += 1;
   }
+}
+
+/**
+ * HTML, SVG and XML: comments, tags, attributes and character references. `style` and `script`
+ * elements are read as CSS and script. Markdown adds headings, code spans, fenced code (read in
+ * its own language) and link targets, around the same markup.
+ */
+function lexMarkup(code: string, markdown: boolean, push: Push): void {
+  let i = 0;
+  while (i < code.length) {
+    const lineStart = i === 0 || code[i - 1] === "\n";
+    if (code.startsWith("<!--", i)) {
+      const end = code.indexOf("-->", i + 4);
+      const stop = end === -1 ? code.length : end + 3;
+      push("comment", code.slice(i, stop));
+      i = stop;
+      continue;
+    }
+    if (code[i] === "<") {
+      const tag = readTag(code, i, false);
+      if (tag) {
+        tag.tokens.forEach((token) => push(token.kind, token.text));
+        i = tag.end;
+        const inner = tag.name.toLowerCase();
+        if (!tag.closing && !tag.selfClosing && (inner === "style" || inner === "script")) {
+          const close = code.toLowerCase().indexOf(`</${inner}`, i);
+          const stop = close === -1 ? code.length : close;
+          lexScript(
+            code.slice(i, stop),
+            GRAMMARS[inner === "style" ? "css" : "script"]!,
+            false,
+            push,
+          );
+          i = stop;
+        }
+        continue;
+      }
+    }
+    const entity = code[i] === "&" ? sticky(ENTITY, code, i) : "";
+    if (entity) {
+      push("entity", entity);
+      i += entity.length;
+      continue;
+    }
+    if (markdown) {
+      const lineEnd = code.indexOf("\n", i) === -1 ? code.length : code.indexOf("\n", i);
+      const fence = lineStart ? sticky(/(`{3,}|~{3,})[^\n]*/y, code, i) : "";
+      if (fence) {
+        const mark = fence.match(/^(`+|~+)/)![0];
+        const language = fence.slice(mark.length).trim().split(/\s/)[0] ?? "";
+        push("plain", fence);
+        const from = i + fence.length + 1;
+        const closer = new RegExp(`^${mark[0] === "`" ? "`" : "~"}{${mark.length},}\\s*$`, "m");
+        const found = closer.exec(code.slice(from));
+        const stop = found ? from + found.index : code.length;
+        if (from > stop) {
+          i += fence.length;
+          continue;
+        }
+        push("plain", code.slice(i + fence.length, from));
+        lex(code.slice(from, stop), language || "text", push);
+        // The closing fence is text, so it can't open another block.
+        const closing = found?.[0] ?? "";
+        push("plain", closing);
+        i = stop + closing.length;
+        continue;
+      }
+      const heading = lineStart ? sticky(/#{1,6}(?=\s|$)/y, code, i) : "";
+      if (heading) {
+        push("keyword", code.slice(i, lineEnd));
+        i = lineEnd;
+        continue;
+      }
+      if (code[i] === "`") {
+        const ticks = sticky(/`+/y, code, i);
+        const end = code.indexOf(ticks, i + ticks.length);
+        if (end !== -1 && end < lineEnd) {
+          push("string", code.slice(i, end + ticks.length));
+          i = end + ticks.length;
+          continue;
+        }
+        push("plain", ticks);
+        i += ticks.length;
+        continue;
+      }
+      if (code.startsWith("](", i)) {
+        const end = code.indexOf(")", i + 2);
+        if (end !== -1 && end < lineEnd) {
+          push("plain", "](");
+          push("string", code.slice(i + 2, end));
+          push("plain", ")");
+          i = end + 1;
+          continue;
+        }
+      }
+    }
+    push("plain", code[i]!);
+    i += 1;
+  }
+}
+
+function lex(code: string, language: string, push: Push): void {
+  const key = language.toLowerCase();
+  const name = ALIASES[key] ?? key;
+  if (name === "markup" || name === "markdown") lexMarkup(code, name === "markdown", push);
+  else lexScript(code, GRAMMARS[name] ?? GRAMMARS.text!, JSX.has(key), push);
+}
+
+/** Split source into lines of tokens. Unknown languages render as plain text. */
+export function tokenizeCode(source: string, language = "text"): CodeToken[][] {
+  const code = source.replace(/\r\n?/g, "\n");
+  const tokens: CodeToken[] = [];
+  lex(code, language, (kind, text) => {
+    if (!text) return;
+    const last = tokens.at(-1);
+    if (last && last.kind === kind) tokens[tokens.length - 1] = { kind, text: last.text + text };
+    else tokens.push({ kind, text });
+  });
   const lines: CodeToken[][] = [[]];
   for (const token of tokens) {
     const parts = token.text.split("\n");

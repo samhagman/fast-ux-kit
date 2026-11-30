@@ -190,8 +190,22 @@ inside it are left alone. The exclusion adds no specificity.
 
 `CodeBlock` takes source text and a language. A small built-in tokenizer marks
 comments, strings, numbers and keywords for JavaScript, TypeScript, JSON, Python,
-shell, C#, Swift, CSS and YAML. Unknown languages render as plain text. Nothing is
-evaluated, and the tokenizer never drops or reorders a character.
+shell, C#, Swift, CSS, YAML and TOML. Unknown languages render as plain text.
+Nothing is evaluated, and the tokenizer never drops or reorders a character.
+
+Markup has three more kinds of token. In `html`, `svg` and `xml`, tag names are
+`tag`, attribute names are `attr`, attribute values are `string`, comments are
+`comment` and character references such as `&amp;` are `entity`. A `style` or
+`script` element is read as CSS or script. In `tsx` and `jsx`, JSX elements get
+the same tag and attribute marks, and their text stays plain; `ts` and `js` never
+read markup. JSON keys are `attr`, so a theme can set them apart from string
+values. `md` (or `markdown`) marks headings as `keyword`, code spans and link
+targets as `string`, reads fenced code in the fence's language, and reads any
+HTML inside it as markup.
+
+Each kind renders as a `fux-tok-<kind>` span (`fux-tok-tag`, `fux-tok-attr`,
+`fux-tok-entity`, and so on); plain text has no span. The kit's stylesheet gives
+every kind a default colour, and a theme recolours them with those classes.
 
 Long lines wrap with a hanging indent instead of scrolling sideways, so a line a
 note points at is never cut off, on a phone or beside its notes.
@@ -206,7 +220,10 @@ catalog's `CommandLine`.
 The tokenizer is deliberately small, and it prefers leaving text plain to marking it
 wrongly. A keyword used as a member or an object key (`z.enum`, `{ from: 1 }`) stays
 plain, a quote that never closes on its line is treated as an apostrophe, and `#`
-starts a shell or YAML comment only at the start of a line or after a space.
+starts a shell or YAML comment only at the start of a line or after a space. A
+`<` opens a tag only when a whole tag follows, so `a < b` stays text, and in JSX
+only where an element can start: `useState<string>()` and the generic arrow
+`<T extends X>(v: T) => v` stay script.
 
 `Terminal` can also colour and weight text inside a line, from segments with a
 fixed set of tones or from ANSI codes, on the page's ground or its own dark or
