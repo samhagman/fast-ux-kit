@@ -7,6 +7,7 @@ import { Accordion } from "@base-ui/react/accordion";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -381,11 +382,25 @@ interface SelectionProps {
   multiple?: boolean;
 }
 
-function useCollection(options: readonly CollectionOption[], props: SelectionProps) {
-  if (new Set(options.map((option) => option.id)).size !== options.length)
-    throw new Error("Collection item ids must be unique.");
+/** What a windowed collection gives `useCollection` so focus can reach items that are not mounted. */
+interface CollectionWindow {
+  /** Scrolls the item into view. It is focused once it is mounted. */
+  reveal: (id: string) => void;
+  /** How many items PageUp and PageDown move by. */
+  pageSize: () => number;
+}
+
+function useCollection(
+  options: readonly CollectionOption[],
+  props: SelectionProps,
+  windowed?: CollectionWindow,
+) {
+  const ids = new Set(options.map((option) => option.id));
+  if (ids.size !== options.length) throw new Error("Collection item ids must be unique.");
   const [own, setOwn] = React.useState<readonly string[]>(props.defaultValue ?? []);
-  const selection = (props.value ?? own).filter((id) => options.some((option) => option.id === id));
+  const selection = (props.value ?? own).filter((id) => ids.has(id));
+  const selected = new Set(selection);
+  const pendingFocus = React.useRef<string | null>(null);
   const [focused, setFocused] = React.useState<string | null>(null);
   const anchor = React.useRef<string | null>(null);
   const elements = React.useRef(new Map<string, HTMLElement>());
@@ -394,7 +409,7 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
   const enabled = options.filter((option) => !option.disabled);
   const activeId = enabled.some((option) => option.id === focused)
     ? focused
-    : (enabled.find((option) => selection.includes(option.id))?.id ?? enabled[0]?.id);
+    : (enabled.find((option) => selected.has(option.id))?.id ?? enabled[0]?.id);
   React.useEffect(() => {
     if (focused && activeId !== focused && focusWithin.current && activeId) {
       setFocused(activeId);
@@ -416,7 +431,7 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
           .slice(Math.min(start, end), Math.max(start, end) + 1)
           .map((option) => option.id);
     } else if (props.multiple && toggle)
-      next = selection.includes(id)
+      next = selected.has(id)
         ? selection.filter((selected) => selected !== id)
         : [...selection, id];
     if (!range) anchor.current = id;
@@ -425,7 +440,15 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
   function focus(id: string | undefined) {
     if (!id || !enabled.some((option) => option.id === id)) return;
     setFocused(id);
-    elements.current.get(id)?.focus();
+    if (!windowed) {
+      elements.current.get(id)?.focus();
+      return;
+    }
+    // A windowed item may not be mounted yet: scroll to it, then focus it when its ref arrives.
+    windowed.reveal(id);
+    const element = elements.current.get(id);
+    if (element) element.focus({ preventScroll: true });
+    else pendingFocus.current = id;
   }
   function key(event: React.KeyboardEvent<HTMLElement>, id: string) {
     if (event.target !== event.currentTarget || !enabled.some((option) => option.id === id)) return;
@@ -435,6 +458,10 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
     else if (event.key === "ArrowUp") target = enabled[Math.max(index - 1, 0)]?.id;
     else if (event.key === "Home") target = enabled[0]?.id;
     else if (event.key === "End") target = enabled.at(-1)?.id;
+    else if (windowed && event.key === "PageDown")
+      target = enabled[Math.min(index + Math.max(1, windowed.pageSize()), enabled.length - 1)]?.id;
+    else if (windowed && event.key === "PageUp")
+      target = enabled[Math.max(index - Math.max(1, windowed.pageSize()), 0)]?.id;
     else if (event.key === " " || event.key === "Enter") {
       event.preventDefault();
       select(id, props.multiple, event.shiftKey);
@@ -472,9 +499,13 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
       ref: (element: HTMLElement | null) => {
         if (element) elements.current.set(option.id, element);
         else elements.current.delete(option.id);
+        if (element && pendingFocus.current === option.id) {
+          pendingFocus.current = null;
+          element.focus({ preventScroll: true });
+        }
       },
       tabIndex: option.id === activeId ? 0 : -1,
-      "aria-selected": selection.includes(option.id),
+      "aria-selected": selected.has(option.id),
       "aria-disabled": option.disabled || undefined,
       onFocus: () => {
         focusWithin.current = true;
@@ -498,7 +529,7 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
       },
     };
   }
-  return { selection, itemProps, focus, select };
+  return { selection, itemProps, focus, select, activeId };
 }
 
 export interface ListBoxProps extends SelectionProps {
@@ -633,6 +664,15 @@ export interface TableProps<T extends { id: string }> extends SelectionProps {
   maxHeight?: string | number;
   /** Shows placeholder rows in place of the data. */
   loading?: boolean;
+  /**
+   * Keeps only the rows in view in the DOM, for thousands of rows. Needs `maxHeight` or a
+   * bounded parent. Rows take one fixed height and columns a fixed layout.
+   */
+  virtualized?: boolean;
+  /** Rows kept mounted beyond each edge of the view when `virtualized`. Defaults to 8. */
+  overscan?: number;
+  /** A virtualized row's height in pixels. Defaults to the density's: 40, or 32 when compact. */
+  rowHeight?: number;
   className?: string;
 }
 
@@ -655,28 +695,89 @@ export function Table<T extends { id: string }>({
   stickyHeader = true,
   maxHeight,
   loading,
+  virtualized = false,
+  overscan = 8,
+  rowHeight: ownRowHeight,
   className,
   ...props
 }: TableProps<T>) {
   const [ownSort, setSort] = React.useState<TableProps<T>["sort"]>();
   const sort = controlledSort ?? ownSort;
   const column = columns.find((candidate) => candidate.id === sort?.column);
-  const comparator =
-    column?.compare ??
-    ((left: T, right: T) => {
-      const a = column?.sortValue?.(left) ?? (left as Record<string, unknown>)[column?.id ?? ""];
-      const b = column?.sortValue?.(right) ?? (right as Record<string, unknown>)[column?.id ?? ""];
-      return typeof a === "number" && typeof b === "number"
-        ? a - b
-        : String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true });
-    });
-  const displayed = column
-    ? [...rows].sort((a, b) => comparator(a, b) * (sort?.direction === "descending" ? -1 : 1))
-    : rows;
-  const selection = useCollection(
-    displayed.map((row) => ({ id: row.id, label: row.id, disabled: isRowDisabled?.(row) })),
-    props,
+  const sortId = column?.id;
+  const sortCompare = column?.compare;
+  const sortValue = column?.sortValue;
+  const descending = sort?.direction === "descending";
+  // Sorting thousands of rows on every render is the slow part, so it waits for a real change.
+  const displayed = React.useMemo(() => {
+    if (sortId === undefined) return rows;
+    const comparator =
+      sortCompare ??
+      ((left: T, right: T) => {
+        const a = sortValue?.(left) ?? (left as Record<string, unknown>)[sortId];
+        const b = sortValue?.(right) ?? (right as Record<string, unknown>)[sortId];
+        return typeof a === "number" && typeof b === "number"
+          ? a - b
+          : String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true });
+      });
+    return [...rows].sort((a, b) => comparator(a, b) * (descending ? -1 : 1));
+  }, [rows, sortId, sortCompare, sortValue, descending]);
+  const compact = density === "compact";
+  const windowing = virtualized && !loading;
+  const rowHeight = ownRowHeight ?? (compact ? 32 : 40);
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
+  const headRef = React.useRef<HTMLTableSectionElement | null>(null);
+  const [headHeight, setHeadHeight] = React.useState(compact ? 32 : 40);
+  React.useLayoutEffect(() => {
+    const measured = windowing ? headRef.current?.offsetHeight : 0;
+    if (measured && measured !== headHeight) setHeadHeight(measured);
+  });
+  const indexById = React.useMemo(
+    () => (windowing ? new Map(displayed.map((row, index) => [row.id, index])) : null),
+    [windowing, displayed],
   );
+  const pinned = React.useRef(-1);
+  const virtualizer = useVirtualizer({
+    count: windowing ? displayed.length : 0,
+    enabled: windowing,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => rowHeight,
+    overscan,
+    // The header sits above the rows inside the scroll box, and covers its top while it sticks.
+    scrollMargin: headHeight,
+    scrollPaddingStart: stickyHeader ? headHeight : 0,
+    getItemKey: (index) => displayed[index]?.id ?? index,
+    // The row that holds focus, or would take it on Tab, stays mounted outside the view.
+    rangeExtractor: (range) => {
+      const indexes = defaultRangeExtractor(range);
+      const pin = pinned.current;
+      if (pin < 0 || pin >= range.count || !indexes.length) return indexes;
+      if (pin < indexes[0]!) return [pin, ...indexes];
+      if (pin > indexes.at(-1)!) return [...indexes, pin];
+      return indexes;
+    },
+  });
+  const options = React.useMemo(
+    () => displayed.map((row) => ({ id: row.id, label: row.id, disabled: isRowDisabled?.(row) })),
+    [displayed, isRowDisabled],
+  );
+  const selection = useCollection(
+    options,
+    props,
+    windowing
+      ? {
+          reveal: (id) => {
+            const index = indexById?.get(id);
+            if (index !== undefined) virtualizer.scrollToIndex(index, { align: "auto" });
+          },
+          pageSize: () =>
+            Math.floor(((scrollRef.current?.clientHeight ?? 0) - headHeight) / rowHeight),
+        }
+      : undefined,
+  );
+  // Read by rangeExtractor when the rows below ask the virtualizer for its window.
+  pinned.current =
+    windowing && selection.activeId ? (indexById?.get(selection.activeId) ?? -1) : -1;
   const selectable = Boolean(
     props.multiple ||
     props.value !== undefined ||
@@ -694,30 +795,97 @@ export function Table<T extends { id: string }>({
     if (controlledSort === undefined) setSort(next);
     onSortChange?.(next);
   }
-  const compact = density === "compact";
   const cell = cn(
     "border-b border-hairline px-3 align-middle",
     compact ? "h-8 py-1 text-xs" : "h-10 py-2 text-ui",
+    windowing && "truncate",
   );
   const cssLength = (value: string | number | undefined) =>
     typeof value === "number" ? `${value}px` : value;
+  const renderRow = (row: T, index: number) => (
+    <tr
+      key={row.id}
+      aria-rowindex={windowing ? index + 2 : undefined}
+      style={windowing ? { height: rowHeight } : undefined}
+      className={cn(
+        "fux-table-row transition-colors duration-(--fux-motion-duration) ease-(--ease-standard) hover:bg-muted/60 aria-disabled:opacity-50",
+        selectable &&
+          "cursor-default outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+      )}
+      {...(selectable
+        ? selection.itemProps({
+            id: row.id,
+            label: row.id,
+            disabled: isRowDisabled?.(row),
+          })
+        : {})}
+    >
+      {columns.map((entry) => {
+        const Cell = entry.isRowHeader ? "th" : "td";
+        return (
+          <Cell
+            key={entry.id}
+            scope={entry.isRowHeader ? "row" : undefined}
+            style={{
+              width: cssLength(entry.width),
+              maxWidth: entry.truncate ? (cssLength(entry.width) ?? "18rem") : undefined,
+            }}
+            className={cn(
+              cell,
+              columnAlign(entry),
+              entry.isRowHeader && "font-medium",
+              entry.numeric && "tabular-nums whitespace-nowrap",
+              entry.truncate && "truncate",
+            )}
+          >
+            {entry.render(row)}
+          </Cell>
+        );
+      })}
+    </tr>
+  );
+  /** An empty row that stands in for the rows outside the view, so the scroll height is real. */
+  const spacer = (key: string, height: number) =>
+    height > 0 ? (
+      <tr key={key} aria-hidden className="fux-table-spacer">
+        <td colSpan={columns.length} style={{ height, padding: 0, border: 0 }} />
+      </tr>
+    ) : null;
+  function renderWindow() {
+    const body: React.ReactNode[] = [];
+    let end = headHeight;
+    for (const item of virtualizer.getVirtualItems()) {
+      const row = displayed[item.index];
+      if (!row) continue;
+      body.push(spacer(`gap-${item.index}`, item.start - end), renderRow(row, item.index));
+      end = item.end;
+    }
+    body.push(spacer("gap-end", headHeight + displayed.length * rowHeight - end));
+    return body;
+  }
   return (
     <div
+      ref={scrollRef}
       className={cn(
         "fux-table-scroll relative overflow-auto rounded-lg border border-border bg-background",
         className,
       )}
       style={{ maxBlockSize: cssLength(maxHeight) }}
       aria-busy={loading || undefined}
+      data-virtualized={windowing || undefined}
     >
       <table
-        className="fux-data-table w-full border-separate border-spacing-0 text-start text-foreground"
+        className={cn(
+          "fux-data-table w-full border-separate border-spacing-0 text-start text-foreground",
+          windowing && "table-fixed",
+        )}
         aria-label={label}
         role={selectable ? "grid" : undefined}
         aria-multiselectable={(selectable && props.multiple) || undefined}
+        aria-rowcount={windowing ? displayed.length + 1 : undefined}
       >
-        <thead className={cn(stickyHeader && "sticky top-0 z-10")}>
-          <tr>
+        <thead ref={headRef} className={cn(stickyHeader && "sticky top-0 z-10")}>
+          <tr aria-rowindex={windowing ? 1 : undefined}>
             {columns.map((entry) => {
               const sorted = sort?.column === entry.id ? sort.direction : undefined;
               return (
@@ -776,46 +944,11 @@ export function Table<T extends { id: string }>({
               </tr>
             ))
           ) : displayed.length ? (
-            displayed.map((row) => (
-              <tr
-                key={row.id}
-                className={cn(
-                  "fux-table-row transition-colors duration-(--fux-motion-duration) ease-(--ease-standard) hover:bg-muted/60 aria-disabled:opacity-50",
-                  selectable &&
-                    "cursor-default outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                )}
-                {...(selectable
-                  ? selection.itemProps({
-                      id: row.id,
-                      label: row.id,
-                      disabled: isRowDisabled?.(row),
-                    })
-                  : {})}
-              >
-                {columns.map((entry) => {
-                  const Cell = entry.isRowHeader ? "th" : "td";
-                  return (
-                    <Cell
-                      key={entry.id}
-                      scope={entry.isRowHeader ? "row" : undefined}
-                      style={{
-                        width: cssLength(entry.width),
-                        maxWidth: entry.truncate ? (cssLength(entry.width) ?? "18rem") : undefined,
-                      }}
-                      className={cn(
-                        cell,
-                        columnAlign(entry),
-                        entry.isRowHeader && "font-medium",
-                        entry.numeric && "tabular-nums whitespace-nowrap",
-                        entry.truncate && "truncate",
-                      )}
-                    >
-                      {entry.render(row)}
-                    </Cell>
-                  );
-                })}
-              </tr>
-            ))
+            windowing ? (
+              renderWindow()
+            ) : (
+              displayed.map((row, index) => renderRow(row, index))
+            )
           ) : (
             <tr>
               <td colSpan={columns.length} className="px-3 py-10">

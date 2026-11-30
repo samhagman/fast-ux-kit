@@ -173,6 +173,10 @@ const manyInvoices: Invoice[] = Array.from({ length: 14 }, (_, index) => ({
   ...invoices[index % invoices.length]!,
   id: `INV-${2001 + index}`,
 }));
+const tenThousandInvoices: Invoice[] = Array.from({ length: 10_000 }, (_, index) => ({
+  ...invoices[index % invoices.length]!,
+  id: `INV-${10_001 + index}`,
+}));
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const shortDate = new Intl.DateTimeFormat("en-US", {
@@ -488,7 +492,7 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
     [click('[role="row"]', ".fixture-status", "draft")],
   ),
   Table: example(
-    "Sort any column, or select rows with the pointer or arrow keys. The header stays put while rows scroll.",
+    "Sort any column, or select rows with the pointer or arrow keys. The header stays put while rows scroll, and a virtualized table mounts only the rows in view.",
     (s) => (
       <div className="flex flex-col gap-8">
         <C.Table
@@ -517,6 +521,18 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
               columns={invoiceColumns}
               maxHeight={248}
               density="compact"
+            />
+          </div>
+        </Variants>
+        <Variants title="10,000 rows, virtualized" layout="stack">
+          <div className="w-full">
+            <C.Table
+              label="Ten thousand invoices"
+              rows={tenThousandInvoices}
+              columns={invoiceColumns}
+              maxHeight={328}
+              multiple
+              virtualized
             />
           </div>
         </Variants>
