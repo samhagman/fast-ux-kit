@@ -327,6 +327,31 @@ import { CircleAlertIcon } from "lucide-react";
   ```
 
 - `AlertActions` holds the next step: links, buttons or both, in reading order.
+- Any other child goes straight into the alert: a `Field` showing a secret, a
+  `CommandLine`, a line of text. It sits in the content column with the title,
+  description and actions, in source order, and takes the space before it that
+  `AlertActions` takes. Only the `icon` (or a bare `svg`) uses the icon column,
+  so there is no need to wrap such content in `AlertDescription`:
+
+  ```tsx
+  <Alert variant="warning" icon={<TriangleAlertIcon />}>
+    <AlertTitle>Save the signing secret now</AlertTitle>
+    <AlertDescription>It is shown this once. Put it in your secret store.</AlertDescription>
+    <Field
+      label="Signing secret"
+      readOnly
+      value={secret}
+      endAddon={<Clipboard value={secret} label="Copy secret" iconOnly />}
+    />
+    <CommandLine label="Set the secret" command={`export SIGNING_SECRET=${secret}`} />
+    <AlertActions>
+      <Button size="sm" onClick={done}>
+        I have saved it
+      </Button>
+    </AlertActions>
+  </Alert>
+  ```
+
 - Every color mixes theme tokens: the tone reads `--signal`, `--success`,
   `--warning` or `--destructive` through `--fux-alert-tone`, over `--card`,
   `--border`, `--card-foreground` and `--muted-foreground`. Restyle all alerts

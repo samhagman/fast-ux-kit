@@ -1,11 +1,21 @@
 import { dom, browserErrors } from "./components-dom.js";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test, { afterEach } from "node:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { act, cleanup, render } from "@testing-library/react";
 import { CircleAlertIcon } from "lucide-react";
-import { Alert, AlertActions, AlertDescription, AlertTitle } from "../src/components/index.js";
+import {
+  Alert,
+  AlertActions,
+  AlertDescription,
+  AlertTitle,
+  CommandLine,
+  Field,
+} from "../src/components/index.js";
 
 const { hydrateRoot } = await import("react-dom/client");
 
@@ -325,5 +335,168 @@ test("page alerts: server markup equals hydrated, colors are tokens, sides are l
   } finally {
     await act(async () => root?.unmount());
     host.remove();
+  }
+});
+
+/*
+ * Content that is not one of the alert's parts (a field, a command line) sits in the content
+ * column with the parts. jsdom does no layout, so compile src/library.css exactly as the build
+ * does and read which shipped rules match each child of the alert.
+ */
+const kitRoot = fileURLToPath(new URL("..", import.meta.url));
+const shipped = execFileSync(
+  process.execPath,
+  [
+    join(kitRoot, "node_modules/@tailwindcss/cli/dist/index.mjs"),
+    "-i",
+    "src/library.css",
+    "--minify",
+  ],
+  {
+    cwd: kitRoot,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  },
+);
+const shippedRules = [...shipped.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
+  selector: match[1]!.trim(),
+  body: match[2]!,
+}));
+/** The values the shipped stylesheet declares for one property on this element. */
+function shippedValues(element: Element, property: string) {
+  const declaration = new RegExp(`(?:^|;)${property}:([^;]+)`);
+  return shippedRules.flatMap((rule) => {
+    const value = declaration.exec(rule.body)?.[1];
+    if (value == null) return [];
+    try {
+      return element.matches(rule.selector) ? [value] : [];
+    } catch {
+      return []; // at-rule preludes and selectors jsdom can't parse
+    }
+  });
+}
+
+/** A secret shown once, as an application would write it: the field and command line go straight in. */
+function SecretAlert(props: React.ComponentProps<typeof Alert>) {
+  return (
+    <Alert variant="warning" {...props}>
+      <AlertTitle>Save the signing secret now</AlertTitle>
+      <AlertDescription>It is shown this once. Put it in your secret store.</AlertDescription>
+      <Field label="Signing secret" readOnly value="whsec_5f2c9a" />
+      <p className="font-mono text-xs">Rotated by avery@example.test</p>
+      <CommandLine label="Set the secret" command="export SIGNING_SECRET=whsec_5f2c9a" />
+      <AlertActions>
+        <button type="button">I have saved it</button>
+      </AlertActions>
+    </Alert>
+  );
+}
+
+test("content that is not a part lands in the content column, in source order, spaced like actions", () => {
+  const cases = [
+    ["default", true],
+    ["default", false],
+    ["page", true],
+    ["page", false],
+  ] as const;
+  for (const variant of ["info", "success", "warning", "error"] as const) {
+    for (const [size, withIcon] of cases) {
+      const view = render(
+        <SecretAlert
+          variant={variant}
+          size={size}
+          icon={withIcon ? <CircleAlertIcon /> : undefined}
+        />,
+      );
+      const alert = view.container.querySelector('[data-slot="alert"]')!;
+      const label = `${variant}, ${size}, ${withIcon ? "icon" : "no icon"}`;
+      const children = [...alert.children];
+      const kinds = children.map(
+        (child) => child.getAttribute("data-slot") ?? child.tagName.toLowerCase(),
+      );
+      assert.deepEqual(
+        kinds,
+        [
+          ...(withIcon && size === "default" ? ["alert-icon"] : []),
+          "alert-title",
+          "alert-description",
+          "div",
+          "p",
+          "command-line",
+          "alert-actions",
+        ],
+        `${label}: the children keep their source order`,
+      );
+      for (const child of children) {
+        const slot = child.getAttribute("data-slot");
+        const columns = shippedValues(child, "grid-column-start");
+        if (slot === "alert-icon") {
+          assert.ok(!columns.includes("2"), `${label}: the icon keeps the icon column`);
+          continue;
+        }
+        assert.ok(
+          columns.includes("2"),
+          `${label}: ${slot ?? child.tagName} is in the content column`,
+        );
+      }
+      // A field, a line of text or a command line takes the space before it that actions take.
+      const actions = alert.querySelector('[data-slot="alert-actions"]')!;
+      const step = `calc(var(--spacing) * ${size === "page" ? 4 : 2})`;
+      assert.ok(shippedValues(actions, "margin-top").includes(step), `${label}: actions ${step}`);
+      for (const child of children) {
+        if (child.getAttribute("data-slot")?.startsWith("alert-")) continue;
+        assert.deepEqual(shippedValues(child, "margin-top"), [step], `${label}: ${child.tagName}`);
+      }
+      // The parts keep their own spacing.
+      for (const slot of ["alert-title", "alert-description"])
+        assert.deepEqual(
+          shippedValues(alert.querySelector(`[data-slot="${slot}"]`)!, "margin-top"),
+          [],
+          `${label}: ${slot} has no margin`,
+        );
+      view.unmount();
+    }
+  }
+});
+
+test("a bare svg child stays the icon, and content after it goes to the content column", () => {
+  const view = render(
+    <Alert variant="error">
+      <CircleAlertIcon />
+      <AlertTitle>Deploy failed</AlertTitle>
+      <CommandLine label="Retry the deploy" command="deploy --retry" />
+    </Alert>,
+  );
+  const alert = view.getByRole("alert");
+  const [svg, title, line] = [...alert.children];
+  assert.equal(svg!.tagName.toLowerCase(), "svg");
+  assert.ok(!shippedValues(svg!, "grid-column-start").includes("2"), "the svg is the icon");
+  assert.ok(shippedValues(title!, "grid-column-start").includes("2"));
+  assert.equal(line!.getAttribute("data-slot"), "command-line");
+  assert.ok(shippedValues(line!, "grid-column-start").includes("2"), "the command line too");
+});
+
+test("content children change nothing about how the alert is announced", () => {
+  const view = render(
+    <>
+      <SecretAlert variant="warning" />
+      <SecretAlert variant="error" />
+      <SecretAlert variant="info" role="note" />
+    </>,
+  );
+  const roots = [...view.container.querySelectorAll('[data-slot="alert"]')];
+  assert.deepEqual(
+    roots.map((root) => root.getAttribute("role")),
+    ["status", "alert", "note"],
+  );
+  const fields = view.getAllByLabelText("Signing secret");
+  for (const [index, root] of roots.entries()) {
+    assert.equal(root.hasAttribute("aria-describedby"), false);
+    assert.equal(root.hasAttribute("aria-labelledby"), false);
+    const field = root.querySelector("input")!;
+    assert.equal(fields[index], field, "the field keeps its label");
+    assert.ok(field.readOnly);
+    assert.ok(root.querySelector('[role="group"][aria-label="Set the secret"]'));
   }
 });
