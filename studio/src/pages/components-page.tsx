@@ -48,6 +48,7 @@ const WIDE = new Set([
   "Splitter",
   "Grid",
   "Split",
+  "AppShell",
   "Carousel",
   "Marquee",
   "ImageCropper",

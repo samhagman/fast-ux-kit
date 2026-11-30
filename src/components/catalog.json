@@ -555,6 +555,15 @@
     "parts": ["Panel"]
   },
   {
+    "name": "AppShell",
+    "exportName": "AppShell",
+    "category": "Layout",
+    "description": "An application frame: a sidebar beside a header over the content, with the sidebar moving into a drawer when the shell itself is narrow.",
+    "owner": "base-ui",
+    "status": "styled",
+    "parts": ["AppShell", "AppShell.Sidebar", "AppShell.Header", "AppShell.Main"]
+  },
+  {
     "name": "AngleSlider",
     "exportName": "AngleSlider",
     "category": "Selection",

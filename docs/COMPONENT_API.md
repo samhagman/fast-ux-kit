@@ -1,7 +1,7 @@
 # Component API
 
 Import components from `@samhagman/fast-ux-kit/components` and load
-`@samhagman/fast-ux-kit/styles.css` once. The catalog contains 102 canonical
+`@samhagman/fast-ux-kit/styles.css` once. The catalog contains 103 canonical
 families. `componentManifest` provides each family's name, category, description,
 interaction owner and exported parts.
 
@@ -332,7 +332,8 @@ import { Grid, Panel, Row, Split, Stack } from "@samhagman/fast-ux-kit/component
   left in left-to-right text, the right in right-to-left), and after
   `Split.Main` on the inline end. Stacked, the parts keep that order, so
   reading order and visual order always agree. `side` and `stackBelow` take any
-  CSS length, or a number of pixels. `Splitter` is the resizable counterpart.
+  CSS length, or a number of pixels. `Splitter` is the resizable counterpart,
+  and [`AppShell`](#appshell) is the frame whose sidebar becomes a drawer.
 - `Panel` takes `padding`: `sm` (12px), `md` (20px, the default), `lg` (28px)
   or `none`. With `none` the content meets the frame, `Panel.Header` and
   `Panel.Footer` span it edge to edge with a 12px inset that lines up with a
@@ -342,6 +343,69 @@ import { Grid, Panel, Row, Split, Stack } from "@samhagman/fast-ux-kit/component
   hairline border and no shadow. `Panel.Header` takes `tone="band"`, which
   fills it, and `wrap`, which lets the title and actions wrap onto lines of
   their own.
+
+### AppShell
+
+`AppShell` is an application frame: a sidebar beside a header over the content.
+It is an opt-in layout for applications; nothing else in the kit renders inside
+one by default.
+
+```tsx
+import { AppShell, Button, NavigationTree } from "@samhagman/fast-ux-kit/components";
+
+<div style={{ blockSize: "100dvh" }}>
+  <AppShell sidebarWidth="15rem" collapseBelow="48rem" navLabel="Navigation">
+    <AppShell.Sidebar aria-label="Workspace">
+      <NavigationTree label="Main" items={sections} />
+    </AppShell.Sidebar>
+    <AppShell.Header>
+      <span>Notes</span>
+      <Button size="sm">New note</Button>
+    </AppShell.Header>
+    <AppShell.Main>
+      <Notes />
+    </AppShell.Main>
+  </AppShell>
+</div>;
+```
+
+- The shell fills its parent's height (`block-size: 100%`), so give the parent
+  one: the viewport for a page, or a fixed box for a mock-up. The sidebar and
+  the main area each scroll on their own; the header stays put.
+- `sidebarWidth` (default `15rem`) and `collapseBelow` (default `48rem`) take
+  any CSS length, or a number of pixels. They set `--fux-app-shell-sidebar` and
+  `--fux-app-shell-collapse-below` on the shell.
+- When the shell itself is narrower than `collapseBelow`, it collapses: the
+  sidebar leaves the page, and a menu button appears at the inline start of the
+  header. The button opens the sidebar in a `Drawer` from the inline start (the
+  left, or the right in right-to-left text). Like `Grid` and `Split`, the shell
+  follows its own width, not the viewport's, so it also collapses inside a
+  narrow column. `data-collapsed` on the shell reports `"true"` or `"false"`
+  once it has measured itself.
+- The drawer closes on Escape, on its close button, on a press outside it, and
+  when a link (`a[href]`) inside it is followed. Focus returns to the menu
+  button. Widening the shell past `collapseBelow` closes it too.
+- `navLabel` (default "Navigation") names the drawer, `menuLabel` ("Open
+  navigation") the menu button and `closeLabel` ("Close navigation") the
+  drawer's close button. `open`, `defaultOpen` and `onOpenChange` control the
+  drawer; `open` has no effect while the shell is wide.
+- `AppShell.Sidebar` renders an `aside`, `AppShell.Header` a `header` and
+  `AppShell.Main` a `main`. `as` on the sidebar and the main area renders
+  another element: a mock-up inside a page passes `as="div"` to
+  `AppShell.Main`, so the page keeps one `main` landmark. Give the sidebar an
+  `aria-label`, and put a `nav` inside it.
+- The sidebar's content is mounted in one place at a time: in the page when
+  wide, in the drawer when collapsed and open. Local state inside it does not
+  survive the move, so keep what must last (the current workspace, expanded
+  sections) in the application.
+- Server markup is the wide layout, including the menu button. The stylesheet
+  hides the sidebar or the button from the shell's width alone (a container
+  query unit, `cqi`), so a narrow page is right before any script runs and
+  hydration changes nothing.
+- A theme styles `.fux-app-shell`, `.fux-app-shell-sidebar` (with
+  `[data-drawer]` inside the drawer), `.fux-app-shell-header`,
+  `.fux-app-shell-main`, `.fux-app-shell-menu` and `.fux-app-shell-drawer`.
+  The rules between the parts use `--border`; the ground is `--background`.
 
 ## Text styles
 
@@ -658,7 +722,7 @@ toggle's tint) yourself, or pass `selection` to a `ThemeScope`.
 | Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`, `ColorWheel`                                 |
 | Feedback      | `ProgressBar`, `Meter`, `Timer`, `Toast`, `Alert`                                                                                         |
 | Files         | `DropZone`, `FileTrigger`, `DownloadTrigger`, `FileUpload`                                                                                |
-| Layout        | `Separator`, `Stack`, `Row`, `Grid`, `Split`, `Panel`, `ScrollArea`, `Splitter`, `ThemeScope`                                             |
+| Layout        | `Separator`, `Stack`, `Row`, `Grid`, `Split`, `Panel`, `AppShell`, `ScrollArea`, `Splitter`, `ThemeScope`                                 |
 | Display       | `Avatar`, `Carousel`, `Marquee`, `KeyChord`, `Frame`                                                                                      |
 | Media         | `ImageCropper`, `QrCode`, `SignaturePad`                                                                                                  |
 | Code          | `CodeBlock`, `Terminal`, `CommandLine`, `FileTree`                                                                                        |

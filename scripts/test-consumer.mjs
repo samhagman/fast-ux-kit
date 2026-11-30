@@ -108,7 +108,7 @@ const state = reduceOutlineEditor(createOutlineEditorState(nodes), {type:'text',
 assert.equal(state.nodes[0]?.text,'Two');
 const machine: MachineDocument = {version:1,rootId:'main',machines:[{id:'main',label:'Consumer machine',nodes:[{id:'idle',kind:'atomic',label:'Idle'}],transitions:[]}]};
 assert.deepEqual(createMachineSnapshot(machine).activeIds,['idle']);
-assert.equal(componentManifest.filter(entry=>entry.layer==='family').length,102);
+assert.equal(componentManifest.filter(entry=>entry.layer==='family').length,103);
 assert.equal(componentManifest.filter(entry=>entry.layer==='primitive').length,11);
 for (const entry of [OutlinerWorkspace, MachineGraphView, MachineTree, legacyReader.OutlineEditor, rich, root]) assert.ok(entry);
 const acceptWorkspace = (event: OutlineWorkspaceSnapshot) => event.documents;
