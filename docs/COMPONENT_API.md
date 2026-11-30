@@ -833,6 +833,25 @@ for (const entry of componentManifest) {
 | `ContextMenu`  | Navigation | `@samhagman/fast-ux-kit/components/ui/context-menu`  |
 | `Command`      | Navigation | `@samhagman/fast-ux-kit/components/ui/command`       |
 
+A `Badge` with a `tone` and an `icon` is a status tag. `tone` is `"neutral"`,
+`"info"`, `"success"`, `"warning"` or `"error"` (`BadgeTone`, Alert's tones plus
+`neutral`), set as `data-tone`. It colours the border and the icon from the
+theme's tokens (`--muted-foreground`, `--signal`, `--success`, `--warning`,
+`--destructive`), pulled toward the foreground so they stay readable, and leaves
+the text and fill to the `variant`; with `outline` it reads as a tag. `icon`
+goes before the text in an `aria-hidden` `data-slot="badge-icon"` span, the size
+of a badge's svg; the text says the status. With `asChild` the icon goes first
+inside the child element. Without either prop a badge looks as before. The
+styles key on the `data-tone` attribute, and a `data-tone` you pass yourself
+wins over `tone`, so a theme can add tones of its own:
+`[data-slot="badge"][data-tone="paused"]` matches none of the kit's.
+
+```tsx
+<Badge variant="outline" tone="success" icon={<CircleCheckIcon />}>
+  Passing
+</Badge>
+```
+
 `Command` matches fuzzily and shows the best match first. The letters typed must
 appear in order in an item's text, its `value` or its `keywords`; words typed apart
 may match in different ones, so "sdt" finds "Switch to dark theme". Letters that
