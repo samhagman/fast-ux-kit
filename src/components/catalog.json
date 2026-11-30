@@ -972,7 +972,7 @@
     "name": "Badge",
     "exportName": "Badge",
     "category": "Display",
-    "description": "A short status or count label with filled, secondary, outline, ghost and danger treatments.",
+    "description": "A short status or count label with filled, secondary, outline, ghost and danger treatments, and a tone and icon for a status tag.",
     "owner": "native",
     "status": "styled",
     "parts": ["Badge"],
