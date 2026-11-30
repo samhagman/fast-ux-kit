@@ -32,6 +32,8 @@ import {
  * viewer: `document` + `readOnly`, no `onDocumentChange`; "Push update" plays a server changing the
  * document, and the view re-renders from the prop. `?dir=rtl`: a right-to-left page.
  * `?chrome=none` (the Presentation button): the example as a picture on a page, `chrome="none"`.
+ * `?inspect=1` (Inspect sample run): a synthetic host's observations; with `&chrome=none` they mark
+ * a picture, whose live states show the observation's status (WAITING) beside their names.
  * `?pair`: two canvases on one page, the example and the next one (each view's ids are its own).
  */
 type Host = "listen" | "clone" | "late" | "reject";
@@ -149,7 +151,7 @@ export function MachineGraphPage() {
             />
           </MachinePresentationDemo>
         ) : inspectDemo ? (
-          <MachineObservationDemo dir={dir} />
+          <MachineObservationDemo dir={dir} chrome={presentation ? "none" : undefined} />
         ) : pair ? (
           <MachinePairDemo key={caseId} lab={lab} dir={dir} />
         ) : viewer ? (

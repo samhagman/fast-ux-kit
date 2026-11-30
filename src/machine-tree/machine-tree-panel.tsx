@@ -12,14 +12,21 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  isTimedMachineTransition,
+  machineTransitionEvent,
+  machineTransitionTrigger,
   machineTreeAncestors,
   resolveMachineTreeSource,
+  spokenMachineDelay,
+  spokenMachineTransitionTrigger,
   type MachineDocument,
   type MachineGraph,
   type MachineScenario,
+  type MachineTransition,
   type MachineTreeModel,
   type MachineTreeRow,
 } from "../core/index.js";
+import { MachineTimerIcon } from "../machine-shared/machine-meta.js";
 import { cn } from "../lib/utils.js";
 import { motionTokens } from "../lib/motion.js";
 import { Button } from "../components/ui/button.js";
@@ -32,6 +39,7 @@ import { useTreeBase } from "./machine-tree-controller.js";
 import { useTreeLayout } from "./machine-tree-layout.js";
 import {
   changeOf,
+  isAutomaticRoute,
   kindLabel,
   reasonOf,
   routeStateOf,
@@ -322,7 +330,7 @@ export function Details({
         className="mt-hit text-start text-signal hover:underline"
         onClick={() => reveal(target.id)}
       >
-        {target.kind === "transition" && !target.transition?.event ? "automatic" : target.label}
+        {isAutomaticRoute(target) ? "automatic" : target.label}
       </button>
     ) : (
       <span className="text-[color-mix(in_oklab,var(--warning)_62%,var(--foreground))]">
@@ -363,7 +371,7 @@ export function Details({
           {kind}
         </div>
         <div dir="auto" className="mt-0.5 text-[15px] font-semibold break-words">
-          {row.kind === "transition" && !row.transition?.event ? "automatic" : row.label}
+          {isAutomaticRoute(row) ? "automatic" : row.label}
         </div>
         {(row.node?.description || row.transition?.description) && (
           <p dir="auto" className="mt-1 text-[12px] leading-4 text-muted-foreground">
@@ -379,6 +387,12 @@ export function Details({
             <dd>{link(source?.id, row.transition.sourceId)}</dd>
             <dt>to</dt>
             <dd>{link(links.get(row.id), row.transition.targetId)}</dd>
+            {row.transition.after?.trim() && (
+              <>
+                <dt>after</dt>
+                <dd>{spokenMachineDelay(row.transition.after)}</dd>
+              </>
+            )}
             {row.transition.guard && (
               <>
                 <dt>guard</dt>
@@ -499,10 +513,10 @@ export function Details({
                             <span
                               className={cn(
                                 "font-semibold",
-                                !t.transition?.event && "font-normal text-muted-foreground italic",
+                                isAutomaticRoute(t) && "font-normal text-muted-foreground italic",
                               )}
                             >
-                              {t.transition?.event || "automatic"}
+                              <RouteTrigger transition={t.transition} />
                             </span>
                             <ArrowRight
                               aria-hidden
@@ -554,6 +568,20 @@ export function Details({
   );
 }
 
+/** A route's trigger in Details: its event, a timed route's timer icon and delay, or "automatic". */
+function RouteTrigger({ transition }: { readonly transition: MachineTransition | undefined }) {
+  const trigger = transition ? machineTransitionTrigger(transition) : "";
+  if (!trigger) return <>automatic</>;
+  return transition && isTimedMachineTransition(transition) ? (
+    <span data-timed={transition.after!.trim()} className="inline-flex items-center gap-1">
+      <MachineTimerIcon aria-hidden className="size-3 shrink-0" />
+      {trigger}
+    </span>
+  ) : (
+    <>{trigger}</>
+  );
+}
+
 /**
  * One outgoing route in Details. While simulating it carries the same live status as the tree
  * (⚡ enabled with a Send button, 🔒 blocked with its reason); the row itself still goes to the route.
@@ -570,7 +598,9 @@ function OutgoingRoute({
   const { sim, rootMachineId, rows, links, sendEvent } = useTree();
   const t = route.transition;
   const state = routeStateOf(route, sim, rootMachineId);
-  const event = t?.event ?? "";
+  // The event that fires it (a timed route's is "after 24h"); its name says the delay in words.
+  const event = t ? machineTransitionEvent(t) : "";
+  const spoken = (t && spokenMachineTransitionTrigger(t)) || "automatic";
   const target = rows.get(links.get(route.id) ?? "")?.label ?? t?.targetId;
   const reason = state === "blocked" ? reasonOf(route, state, sim) : "";
   return (
@@ -579,7 +609,7 @@ function OutgoingRoute({
         <button
           type="button"
           onClick={() => reveal(route.id)}
-          aria-label={`${event || "automatic"} to ${target}${from ? `, inherited from ${from}` : ""}${state === "enabled" ? ", enabled" : state === "blocked" ? `, ${reason}` : ""}`}
+          aria-label={`${spoken} to ${target}${from ? `, inherited from ${from}` : ""}${state === "enabled" ? ", enabled" : state === "blocked" ? `, ${reason}` : ""}`}
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-start transition-colors hover:bg-muted coarse:min-h-11"
         >
           {state === "enabled" && (
@@ -594,7 +624,7 @@ function OutgoingRoute({
               state === "inactive" && "font-medium text-muted-foreground",
             )}
           >
-            {event || "automatic"}
+            <RouteTrigger transition={t} />
           </span>
           <ArrowRight
             aria-hidden
@@ -647,7 +677,8 @@ function RouteStatus({
   const targetRow = rows.get(links.get(row.id) ?? "");
   const target = targetRow?.label ?? t.targetId;
   const justTaken = taken && state === "inactive";
-  const preview = state === "enabled" && t.event ? sim.previewOf(t.event) : undefined;
+  const event = machineTransitionEvent(t);
+  const preview = state === "enabled" && event ? sim.previewOf(event) : undefined;
   const title =
     state === "enabled"
       ? "Enabled"
@@ -683,24 +714,24 @@ function RouteStatus({
           </div>
           <p className="mt-0.5 text-[12px] leading-4">
             {state === "enabled"
-              ? `${t.event} can fire now with the current payload${preview ? ` → ${preview.to.join(", ")}` : ""}.`
+              ? `${event} can fire now with the current payload${preview ? ` → ${preview.to.join(", ")}` : ""}.`
               : justTaken
-                ? `${describeSend(t.event || "Automatic transition", [target])}.`
+                ? `${describeSend(event || "Automatic transition", [target])}.`
                 : reason}
           </p>
         </div>
       </div>
-      {state === "enabled" && t.event && (
+      {state === "enabled" && event && (
         <Button
           size="xs"
           className="mt-2 coarse:h-11"
-          onClick={() => sendEvent(t.event!)}
-          onPointerEnter={() => setPreview(t.event!)}
+          onClick={() => sendEvent(event)}
+          onPointerEnter={() => setPreview(event)}
           onPointerLeave={() => setPreview(null)}
-          onFocus={() => !handoff.active && setPreview(t.event!)}
+          onFocus={() => !handoff.active && setPreview(event)}
           onBlur={() => setPreview(null)}
         >
-          <Zap className="fill-current" /> Send {t.event}
+          <Zap className="fill-current" /> Send {event}
         </Button>
       )}
       {fixes.length > 0 && (

@@ -5,6 +5,7 @@ import {
   type MachineIssue,
   type MachineNode,
 } from "./types.js";
+import { machineDelayMs } from "./timed.js";
 const kinds = new Set(["atomic", "compound", "parallel", "initial", "final", "submachine", "note"]);
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -220,9 +221,16 @@ export function validateMachineDocument(value: unknown): MachineIssue[] {
         add("note-transition", "Notes cannot participate in transitions.", loc);
       if (nodes.get(t.sourceId)?.kind === "final")
         add("final-transition", "Final states cannot have outgoing transitions.", loc);
-      for (const key of ["event", "guard", "description"])
+      for (const key of ["event", "guard", "description", "after"])
         if (t[key] !== undefined && typeof t[key] !== "string")
           add("invalid-transition-field", `${key} must be text.`, loc);
+      if (typeof t.after === "string" && t.after.trim() && machineDelayMs(t.after) === undefined)
+        add(
+          "unknown-delay",
+          "after should be a delay such as 30s, 15m, 24h or 14d; it is shown as written.",
+          loc,
+          "warning",
+        );
       if (t.internal !== undefined && typeof t.internal !== "boolean")
         add("invalid-transition-field", "internal must be boolean.", loc);
       if (t.actions !== undefined && (!Array.isArray(t.actions) || !t.actions.every(text)))

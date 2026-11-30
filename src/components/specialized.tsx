@@ -453,6 +453,18 @@ export interface ClipboardProps {
   copiedLabel?: string;
   /** Shows only the icon; `label` still names the button. */
   iconOnly?: boolean;
+  /**
+   * The button's accessible name when it should say more than the visible `label`, such as which of
+   * several "Copy SVG" buttons this is. Start it with the visible label so speech input still finds it.
+   */
+  accessibleLabel?: string;
+  /** Shown next to the button and announced when the browser refuses the copy. */
+  failedLabel?: string;
+  /**
+   * The element that shows the value, selected when the browser refuses the copy so the reader can
+   * copy it by hand (as `CommandLine` does). Read at click time.
+   */
+  fallback?: () => Element | null | undefined;
   variant?: ButtonVariant;
   size?: ButtonSize;
   /** How long the confirmation stays, in milliseconds. */
@@ -464,6 +476,9 @@ export function Clipboard({
   onError,
   copiedLabel = "Copied",
   iconOnly = false,
+  accessibleLabel,
+  failedLabel = "Copy failed",
+  fallback,
   variant = "outline",
   size,
   resetDelay = 2000,
@@ -475,9 +490,9 @@ export function Clipboard({
       <Button
         variant={variant}
         size={size ?? (iconOnly ? "icon" : "default")}
-        aria-label={iconOnly ? label : undefined}
+        aria-label={accessibleLabel ?? (iconOnly ? label : undefined)}
         data-copied={copied || undefined}
-        onClick={() => void copy(value)}
+        onClick={() => void copy(value, fallback?.())}
         className={cn("shadow-xs", copied && "border-success/50 text-success")}
       >
         <CopyGlyph copied={copied} inlineStart={!iconOnly} />
@@ -491,7 +506,7 @@ export function Clipboard({
           iconOnly && "sr-only",
         )}
       >
-        {status === "copied" ? copiedLabel : status === "failed" ? "Copy failed" : ""}
+        {status === "copied" ? copiedLabel : status === "failed" ? failedLabel : ""}
       </span>
     </span>
   );

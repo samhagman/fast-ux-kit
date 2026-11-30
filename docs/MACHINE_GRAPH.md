@@ -56,8 +56,10 @@ Give the box a height, as the full view needs. The drawing is inert, so no state
 or transition is a tab stop; the image's description names the states and says
 each transition as "EVENT [guard] from Source to Target" (up to 40 of each). The view is the one machine `document.rootId` names: a
 submachine cannot be opened from a picture. An inspection session still marks
-its active states. The machine sits on the `--surface` colour with nothing drawn
-behind it.
+its active states, with the observation's status beside their names
+([The observed state's word](#the-observed-states-word)), and the description ends
+with where the run is: "Now in Draft: running." The machine sits on the
+`--surface` colour with nothing drawn behind it.
 
 One page can hold as many views as it likes, in either chrome. Every element id a
 view renders is its own, made from React's `useId`: its arrowheads, its dot grid,
@@ -148,7 +150,9 @@ It is not a production orchestration engine, a transport, an authentication boun
 
 A version-1 `MachineDocument` contains a root machine ID and a list of `MachineGraph` values. Each graph contains uniquely identified nodes and transitions. Node kinds are `atomic`, `compound`, `parallel`, `initial`, `final`, `submachine`, and `note`. IDs for nodes and transitions are document-wide unique. Parent links create hierarchy; `initialId` chooses an immediate child. A submachine node references another graph by `machineId`. Notes can attach to a node with `attachedToId`; an annotation is not an executable state.
 
-Transitions name source and target nodes, an optional event, optional guard, and optional actions. An omitted or empty event is automatic. Guards and actions are names, **not executable expressions**. Descriptions, entry/exit action names and tags are display metadata unless resolved by trusted runtime options.
+Transitions name source and target nodes, an optional event, an optional delay (`after`), optional guard, and optional actions. An omitted or empty event, with no `after`, is automatic. Guards and actions are names, **not executable expressions**.
+
+`after` says a transition fires once its source state has been active that long: `"30s"`, `"15m"`, `"24h"`, `"14d"` or `"2w"` (units `ms`, `s`, `m`, `h`, `d`, `w`). A timed transition is never automatic. The kit keeps no clock: the event that fires it is its `event`, or `after <delay>` when it has none, and the host sends that event when the time is up. So `{ after: "24h" }` is fired by the event `after 24h`, exactly as a document that wrote `event: "after 24h"` always was, and the simulator offers it like any other event. With both, `{ event: "EXPIRED", after: "24h" }` is fired by `EXPIRED` and reads "EXPIRED after 24h". `machineTransitionEvent(t)` returns the event that fires a transition, `machineTransitionTrigger(t)` what its label says, and `spokenMachineTransitionTrigger(t)` the same in words ("after 24 hours"). `validateMachineDocument` reports an `after` that is not text as `invalid-transition-field`, and a delay it cannot read as an `unknown-delay` warning; such a delay is shown and said as written. Descriptions, entry/exit action names and tags are display metadata unless resolved by trusted runtime options.
 
 Validate untrusted data with `validateMachineDocument` or parse it with `parseMachineDocument`. Treat diagnostics as structured issues, not HTML. The format supports bounded graphs and hierarchy, not arbitrary object graphs. Importing JSON does not install callbacks, execute JavaScript, or establish permission to run a host operation.
 
@@ -232,6 +236,51 @@ state, …", "Specialist process, submachine state, …". A host's `kindLabel` a
 the state's `meta` follow: "Human review, state, approval, Ask: the on-call lead
 approves, 1 outgoing". The state list's rows and the peek bar say the same words.
 
+### What an arrow says
+
+An arrow's chip names what fires it, then its guard and actions: `EVENT [guard] / actions`.
+
+| Transition             | Arrow        | Chip                                     | Its name says                              |
+| ---------------------- | ------------ | ---------------------------------------- | ------------------------------------------ |
+| With an event          | Solid        | `SUBMIT`                                 | "SUBMIT: Draft to Review"                  |
+| Automatic (no event)   | Short dashes | `always`                                 | "always: Classifying to Review"            |
+| Timed (`after: "24h"`) | Long dashes  | The timer icon, then `after 24h`         | "after 24 hours: Owner answers to Expired" |
+| Timed, with an event   | Long dashes  | The timer icon, then `EXPIRED after 24h` | "EXPIRED after 24 hours: …"                |
+
+The timer icon is the one a state's `meta.icon: "timer"` draws, and Machine Tree draws
+it on a timed route too ([Timed routes](MACHINE_TREE_VIEW.md#timed-routes)). A timed
+transition's edge (`.react-flow__edge`), its path and its chip carry `data-timed` with the
+delay as written (`data-timed="24h"`), so a theme can style every timed transition
+(`[data-timed]`) or one delay. A state's transition list in the inspector, the phone's peek bar and the
+`chrome="none"` description use the same words: "after 24 hours from Owner answers to
+Expired". A selected transition shows its delay in the inspector's **After** field, beside
+**Event**.
+
+### The observed state's word
+
+In Inspect, the states an observation marks active take the run colour, and each
+live state also says so in a word: the observation's own `status` ("running",
+"waiting", "done"), drawn in capitals beside its name, in the same mono type as the
+kind tags. The word is the host's string, shown as given: the same word the
+Inspect run panel prints for that observation. Only the live leaves show it; the
+containers around them keep their tint without a word. Parallel leaves each show
+it. While an observation has a status, every state's box keeps room for the word
+(at least RUNNING's), so boxes hold their size as the run moves between them. Keep
+statuses short. With `chrome="full"` and `chrome="none"` alike:
+
+| The observation                             | The live state's box     | Its accessible name                         |
+| ------------------------------------------- | ------------------------ | ------------------------------------------- |
+| `status: "running"`, `activeIds: ["draft"]` | Draft `RUNNING`          | "Draft, state, active, running, 1 outgoing" |
+| No `status`                                 | Draft (the colour alone) | "Draft, state, active, 1 outgoing"          |
+| A version or machine mismatch               | Nothing is marked        | Unchanged                                   |
+
+"active" is Machine Tree's word for the same state. The word carries
+`data-status="<status>"`, so a theme can style a status (`[data-status="waiting"]`)
+or the box around it (`:has([data-status])`). A `chrome="none"` picture's
+description ends with where the run is: "Now in Draft: running.", or "Now in
+Reading and Counting." for parallel leaves without a status. A local simulation
+draws no word: its status bar and peek bar already say where it is.
+
 ### Find across graphs
 
 The **Find** inspector panel searches state and transition IDs, display names/events, descriptions, tags and named actions/guards across every graph. The state list's existing search remains local to the current graph. Choose a result to open its graph, select the original element and focus it at a readable scale. Enter chooses the first result; Escape closes Find and restores its tab trigger. Finding never edits a document or dispatches an event. In Simulate mode, opening a different graph clears the current local simulation and replay, as ordinary graph navigation does; the Find panel warns before that action. Host observations are unchanged. The UI caps results at 50; refine a broad query. Observation payloads and context are not part of topology search.
@@ -255,7 +304,7 @@ Named guards are resolved from `runtimeOptions.guards`. Missing, throwing, or as
 
 ### Explicit exclusions
 
-There are no wall-clock timers, invoked services, automatically executed submachines, generated completion events, persistence guarantees or host side effects. A submachine is browsable topology and an opaque local state; model its outcome with an explicit event. Pending timer/effect/task data belongs to host inspection. History-state and choice-state runtime semantics are not part of the node-kind contract. There is no claim of complete compatibility with another statechart format or runtime.
+There are no wall-clock timers (a timed transition waits for its `after <delay>` event), invoked services, automatically executed submachines, generated completion events, persistence guarantees or host side effects. A submachine is browsable topology and an opaque local state; model its outcome with an explicit event. Pending timer/effect/task data belongs to host inspection. History-state and choice-state runtime semantics are not part of the node-kind contract. There is no claim of complete compatibility with another statechart format or runtime.
 
 The `trace` records active IDs, transitions, entry/exit sets and action names. It does not include every historical context value. Do not display the final context as though it belonged to an earlier trace step. Trace retention is bounded; absence from a retained trace does not prove an event never happened.
 
