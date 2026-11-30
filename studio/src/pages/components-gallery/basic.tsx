@@ -897,7 +897,7 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
     '[role="meter"][aria-valuenow="45"]',
   ),
   Form: example(
-    "Submit a form without leaving this page. Clear the email to see the inline error.",
+    "Submit a form without leaving this page. Clear a required field and submit: the form stops, says what to enter and moves focus there. An email without @ shows the form's own error.",
     (s) => (
       <>
         <Lead>
@@ -905,7 +905,14 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
         </Lead>
         <Variants title="Sign in" layout="stack">
           <C.Form className="w-full max-w-sm" onSubmit={(event) => event.preventDefault()}>
-            <C.Field label="Email" name="email" type="email" autoComplete="email" required />
+            <C.Field
+              label="Email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              requiredMessage="Enter the email you signed up with."
+            />
             <C.PasswordInput label="Password" name="password" required />
             <C.Button type="submit">Sign in</C.Button>
           </C.Form>
@@ -913,7 +920,11 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
       </>
     ),
     "form",
-    [click('button[type="submit"]', ".fixture-status", "Submitted")],
+    [
+      click('button[type="submit"]', ".fixture-status", "Submitted"),
+      { target: 'input[name="name"]', event: "input", value: "", expect: "form" },
+      click('button[type="submit"]', "form", "Enter a display name."),
+    ],
   ),
   Stack: example(
     "A vertical stack uses shared spacing tokens.",
