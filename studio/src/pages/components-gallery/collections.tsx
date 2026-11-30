@@ -492,7 +492,7 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
     [click('[role="row"]', ".fixture-status", "draft")],
   ),
   Table: example(
-    "Sort any column, or select rows with the pointer or arrow keys. The header stays put while rows scroll, and a virtualized table mounts only the rows in view.",
+    "Sort any column, or select rows with the pointer or arrow keys. The header stays put while rows scroll, and a virtualized table mounts only the rows in view. With a checkbox column, tick rows to add them and use the header box to select them all.",
     (s) => (
       <div className="flex flex-col gap-8">
         <C.Table
@@ -536,6 +536,34 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
             />
           </div>
         </Variants>
+        <Variants title="Checkbox column" layout="stack">
+          <div className="w-full">
+            <C.Table
+              label="Invoices to send"
+              rows={invoices.slice(0, 5)}
+              columns={invoiceColumns}
+              multiple
+              selectionColumn
+              rowLabel={(row) => `${row.id}, ${row.customer}`}
+              isRowDisabled={(row) => row.status === "Paid"}
+              defaultValue={["INV-1002"]}
+              onValueChange={(ids) => s.report(`${ids.length} selected`)}
+            />
+          </div>
+        </Variants>
+        <Variants title="10,000 rows, virtualized, with a checkbox column" layout="stack">
+          <div className="w-full">
+            <C.Table
+              label="Ten thousand invoices to pick from"
+              rows={tenThousandInvoices}
+              columns={invoiceColumns}
+              maxHeight={328}
+              multiple
+              selectionColumn
+              virtualized
+            />
+          </div>
+        </Variants>
         <Variants title="Empty and loading" layout="stack">
           <div className="w-full">
             <C.Table
@@ -552,7 +580,15 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
       </div>
     ),
     'table[aria-label="Documents"]',
-    [click("th button", ".fixture-status", "ascending")],
+    [
+      click("th button", ".fixture-status", "ascending"),
+      // Paid invoices are disabled: select all picks the other three.
+      click(
+        'table[aria-label="Invoices to send"] thead [role="checkbox"]',
+        ".fixture-status",
+        "3 selected",
+      ),
+    ],
   ),
   Tree: example(
     "Expand a folder with the pointer or the arrow keys. Selected rows are marked with the accent.",

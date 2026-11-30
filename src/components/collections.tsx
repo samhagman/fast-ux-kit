@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.js";
 import { Skeleton } from "./ui/skeleton.js";
+import { Checkbox as CheckboxControl } from "./ui/checkbox.js";
 import { cn } from "../lib/utils.js";
 
 export interface CollectionOption {
@@ -529,7 +530,7 @@ function useCollection(
       },
     };
   }
-  return { selection, itemProps, focus, select, activeId };
+  return { selection, selected, enabled, itemProps, focus, select, update, activeId };
 }
 
 export interface ListBoxProps extends SelectionProps {
@@ -673,6 +674,14 @@ export interface TableProps<T extends { id: string }> extends SelectionProps {
   overscan?: number;
   /** A virtualized row's height in pixels. Defaults to the density's: 40, or 32 when compact. */
   rowHeight?: number;
+  /**
+   * Adds a first column with a checkbox per row, and with `multiple` a select-all checkbox in
+   * the header that shows a dash while only some rows are selected. Selection works as it does
+   * without the column: `value` or `defaultValue`, and `onValueChange`.
+   */
+  selectionColumn?: boolean;
+  /** Names a row's checkbox: "Select <rowLabel>". Defaults to the row's `id`. */
+  rowLabel?: (row: T) => string;
   className?: string;
 }
 
@@ -698,6 +707,8 @@ export function Table<T extends { id: string }>({
   virtualized = false,
   overscan = 8,
   rowHeight: ownRowHeight,
+  selectionColumn = false,
+  rowLabel = (row) => row.id,
   className,
   ...props
 }: TableProps<T>) {
@@ -779,11 +790,32 @@ export function Table<T extends { id: string }>({
   pinned.current =
     windowing && selection.activeId ? (indexById?.get(selection.activeId) ?? -1) : -1;
   const selectable = Boolean(
+    selectionColumn ||
     props.multiple ||
     props.value !== undefined ||
     props.defaultValue !== undefined ||
     props.onValueChange !== undefined,
   );
+  const columnCount = columns.length + (selectionColumn ? 1 : 0);
+  /** A row's checkbox adds or removes that row; with single selection it can be taken back. */
+  function toggle(id: string) {
+    if (props.multiple) selection.select(id, true);
+    else if (selection.selected.has(id)) selection.update([]);
+    else selection.select(id);
+  }
+  // Select all counts only rows that can be picked; a selected disabled row stays as it is.
+  const pickable = selection.enabled.length;
+  let picked = 0;
+  if (selectionColumn && props.multiple)
+    for (const option of selection.enabled) if (selection.selected.has(option.id)) picked++;
+  function toggleAll() {
+    const all = picked === pickable;
+    selection.update(
+      options
+        .filter((option) => (option.disabled ? selection.selected.has(option.id) : !all))
+        .map((option) => option.id),
+    );
+  }
   function changeSort(id: string) {
     const next = {
       column: id,
@@ -802,6 +834,38 @@ export function Table<T extends { id: string }>({
   );
   const cssLength = (value: string | number | undefined) =>
     typeof value === "number" ? `${value}px` : value;
+  /**
+   * The row's checkbox. The row keeps keyboard focus (Space ticks it), so the checkbox is not a
+   * tab stop of its own; the whole cell, a full row high, takes a tap or a click.
+   */
+  const renderSelectCell = (row: T) => {
+    const disabled = Boolean(isRowDisabled?.(row));
+    return (
+      <td
+        className={cn(
+          cell,
+          "fux-table-select w-11 px-0 text-center",
+          !disabled && "cursor-pointer",
+        )}
+        onClick={(event) => {
+          // The row's own click would replace the selection with this row; a tick adds to it.
+          event.stopPropagation();
+          if (disabled) return;
+          selection.focus(row.id);
+          if (event.target === event.currentTarget) toggle(row.id);
+        }}
+      >
+        <CheckboxControl
+          className="mx-auto"
+          tabIndex={-1}
+          aria-label={`Select ${rowLabel(row)}`}
+          checked={selection.selected.has(row.id)}
+          disabled={disabled}
+          onCheckedChange={() => toggle(row.id)}
+        />
+      </td>
+    );
+  };
   const renderRow = (row: T, index: number) => (
     <tr
       key={row.id}
@@ -820,6 +884,7 @@ export function Table<T extends { id: string }>({
           })
         : {})}
     >
+      {selectionColumn && renderSelectCell(row)}
       {columns.map((entry) => {
         const Cell = entry.isRowHeader ? "th" : "td";
         return (
@@ -848,7 +913,7 @@ export function Table<T extends { id: string }>({
   const spacer = (key: string, height: number) =>
     height > 0 ? (
       <tr key={key} aria-hidden className="fux-table-spacer">
-        <td colSpan={columns.length} style={{ height, padding: 0, border: 0 }} />
+        <td colSpan={columnCount} style={{ height, padding: 0, border: 0 }} />
       </tr>
     ) : null;
   function renderWindow() {
@@ -886,6 +951,29 @@ export function Table<T extends { id: string }>({
       >
         <thead ref={headRef} className={cn(stickyHeader && "sticky top-0 z-10")}>
           <tr aria-rowindex={windowing ? 1 : undefined}>
+            {selectionColumn && (
+              <th
+                scope="col"
+                style={{ width: "2.75rem" }}
+                className={cn(
+                  "fux-table-select h-10 border-b border-border bg-muted px-0 text-center",
+                  compact && "h-8",
+                )}
+              >
+                {props.multiple ? (
+                  <CheckboxControl
+                    className="mx-auto"
+                    aria-label="Select all rows"
+                    checked={pickable > 0 && picked === pickable}
+                    indeterminate={picked > 0 && picked < pickable}
+                    disabled={pickable === 0 || loading}
+                    onCheckedChange={toggleAll}
+                  />
+                ) : (
+                  <span className="sr-only">Select</span>
+                )}
+              </th>
+            )}
             {columns.map((entry) => {
               const sorted = sort?.column === entry.id ? sort.direction : undefined;
               return (
@@ -936,6 +1024,7 @@ export function Table<T extends { id: string }>({
           {loading ? (
             Array.from({ length: 3 }, (_, index) => (
               <tr key={index} aria-hidden>
+                {selectionColumn && <td className={cell} />}
                 {columns.map((entry) => (
                   <td key={entry.id} className={cell}>
                     <Skeleton className={cn("h-3.5 w-3/4", entry.numeric && "ms-auto w-1/2")} />
@@ -951,7 +1040,7 @@ export function Table<T extends { id: string }>({
             )
           ) : (
             <tr>
-              <td colSpan={columns.length} className="px-3 py-10">
+              <td colSpan={columnCount} className="px-3 py-10">
                 {typeof emptyState === "string" ? (
                   <div className="flex flex-col items-center gap-2 text-center text-ui text-muted-foreground">
                     <InboxIcon aria-hidden className="size-5" />

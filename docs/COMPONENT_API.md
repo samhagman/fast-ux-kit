@@ -157,6 +157,43 @@ same: sorting, selection, `density`, the sticky header, `loading` and
 
 Virtualizing uses `@tanstack/react-virtual`, which the kit already depends on.
 
+`selectionColumn` adds a first column with a checkbox per row. Selection is the
+table's own: `value` or `defaultValue` with `onValueChange`, controlled or not, and
+`multiple` for more than one row.
+
+```tsx
+<Table
+  label="Instances"
+  rows={instances}
+  columns={columns}
+  multiple
+  selectionColumn
+  rowLabel={(row) => `${row.key}, ${row.machine}`}
+  value={selected}
+  onValueChange={setSelected}
+/>
+```
+
+- A row's checkbox adds or removes that row, leaving the others, where a click on
+  the row replaces the selection. With single selection, ticking a checked row
+  clears it.
+- With `multiple`, the header holds a "Select all rows" checkbox. It is checked
+  when every row that can be picked is selected, shows a dash
+  (`aria-checked="mixed"`) when only some are, and selects or clears them all in
+  one `onValueChange`. Disabled rows (`isRowDisabled`) are skipped and keep their
+  state.
+- Each checkbox is named "Select " plus `rowLabel(row)`, which defaults to the
+  row's `id`.
+- Keyboard: rows stay the tab stops and Space ticks the focused row, so the row
+  checkboxes are not tab stops of their own; Tab reaches the header checkbox like
+  a sort button. Ctrl or ⌘ A still selects all.
+- Touch: the whole cell, a full row high and 44px wide, takes the tap, and the
+  row takes focus.
+- It works with `virtualized`: select all covers rows that are not mounted, and
+  the column has a fixed 44px width.
+- The cells carry `fux-table-select` for theming. `Checkbox` shows the dash for
+  `indeterminate` everywhere in the kit.
+
 `Tabs` accepts items containing an ID, label and content. `Menu` accepts action
 items and calls `onAction` with their IDs. `NavigationTree`, `NavigationMenu`,
 `Breadcrumbs` and `Toc` provide their respective navigation structures.
