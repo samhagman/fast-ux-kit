@@ -1353,6 +1353,40 @@ export const overlaysMediaFixtures: Readonly<Record<string, ComponentFixture>> =
               </C.AlertActions>
             </C.Alert>
           </Variants>
+          {/* A field, a line of text or a command line goes straight into the alert, in order. */}
+          <Variants title="With a field or a command line" layout="stack">
+            <C.Alert variant="warning" icon={<TriangleAlertIcon />}>
+              <C.AlertTitle>Save the signing secret now</C.AlertTitle>
+              <C.AlertDescription>
+                It is shown this once. Put it in your secret store before you leave this page.
+              </C.AlertDescription>
+              <C.Field
+                label="Signing secret"
+                readOnly
+                value="whsec_5f2c9a71e04b"
+                endAddon={
+                  <C.Clipboard
+                    value="whsec_5f2c9a71e04b"
+                    label="Copy secret"
+                    iconOnly
+                    variant="ghost"
+                    size="icon-sm"
+                  />
+                }
+              />
+              <C.AlertActions>
+                <C.Button size="sm" onClick={() => s.report("Secret saved")}>
+                  I have saved it
+                </C.Button>
+              </C.AlertActions>
+            </C.Alert>
+            <C.Alert variant="error" icon={<CircleAlertIcon />}>
+              <C.AlertTitle>The nightly export did not run</C.AlertTitle>
+              <C.AlertDescription>The export token expired on 3 March.</C.AlertDescription>
+              <p className="font-mono text-xs text-muted-foreground">401 token_expired</p>
+              <C.CommandLine label="Renew the token" prompt command="notes token renew --export" />
+            </C.Alert>
+          </Variants>
           <Variants title="Title only, no icon" layout="stack">
             <C.Alert variant="success">
               <C.AlertTitle>Settings saved</C.AlertTitle>
@@ -1405,7 +1439,21 @@ export const overlaysMediaFixtures: Readonly<Record<string, ComponentFixture>> =
       );
     },
     '[data-slot="alert"][role="alert"]',
-    [click('[data-slot="alert-actions"] button', ".fixture-status", "Retrying sync")],
+    [
+      click('[data-slot="alert-actions"] button', ".fixture-status", "Retrying sync"),
+      // The field and the command line are the alerts' own children, not wrapped in a description.
+      click(
+        '[data-slot="alert"] > .fux-field ~ [data-slot="alert-actions"] button',
+        ".fixture-status",
+        "Secret saved",
+      ),
+      {
+        target: '[data-slot="alert"] > p + [data-slot="command-line"] button',
+        event: "focus",
+        expect:
+          '[data-slot="alert"] > p + [data-slot="command-line"][aria-label="Renew the token"]',
+      },
+    ],
   ),
   Tour: example(
     "Step through a short guided introduction.",
