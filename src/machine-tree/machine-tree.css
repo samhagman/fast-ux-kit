@@ -445,3 +445,34 @@
     animation: mt-ghost-in 0.12s var(--ease-standard) both;
   }
 }
+
+/* Comparing versions (the `changes` prop): a state the host lists as added, changed or removed
+ * takes a 2px edge on its inline start in the change's colour, and says the change in a word
+ * beside its name, so the meaning never rests on colour alone. Hooks for a theme:
+ *   [data-mt-face][data-change="added|changed|removed"]   the state's face
+ *   [data-mt-change="added|changed|removed"]              the word inside it
+ *   --mt-change                                           the colour, set on both */
+[data-mt-face][data-change="added"],
+[data-mt-change="added"] {
+  --mt-change: var(--success);
+}
+[data-mt-face][data-change="changed"],
+[data-mt-change="changed"] {
+  --mt-change: var(--warning);
+}
+[data-mt-face][data-change="removed"],
+[data-mt-change="removed"] {
+  --mt-change: var(--destructive);
+}
+[data-mt-face][data-change] {
+  border-inline-start: 2px solid var(--mt-change);
+}
+[data-mt-change] {
+  flex-shrink: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  line-height: 1rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--mt-change) 62%, var(--foreground));
+}

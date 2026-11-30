@@ -23,7 +23,11 @@ import { MachineTreeCanvas } from "./machine-tree-canvas.js";
 import { ApiContext, BaseContext, useMachineTreeController } from "./machine-tree-controller.js";
 import { GoToDialog } from "./machine-tree-goto.js";
 import { LayoutContext } from "./machine-tree-layout.js";
-import type { MachineTreeScenarioReport } from "./machine-tree-logic.js";
+import {
+  describeChanges,
+  type MachineTreeChanges,
+  type MachineTreeScenarioReport,
+} from "./machine-tree-logic.js";
 import type { MachineInspectionProps } from "../machine-shared/use-machine-inspection.js";
 export { inspectionFrameKey } from "../machine-shared/use-machine-inspection.js";
 export type {
@@ -81,6 +85,8 @@ import { MachineTreeToolbar } from "./machine-tree-toolbar.js";
  */
 export { useMachineTree } from "./machine-tree-controller.js";
 export type {
+  MachineTreeChange,
+  MachineTreeChanges,
   MachineTreeFix,
   MachineTreeScenarioReport,
   MachineTreeSheetSnap,
@@ -123,6 +129,12 @@ export interface MachineTreeProps extends MachineInspectionProps {
   readonly onQueryChange?: (query: string) => void;
   /** Host-supplied active states (e.g. an external actor), shown while no local simulation runs. */
   readonly activeStates?: readonly MachineTreeActiveStates[];
+  /**
+   * Comparing versions: node ids of this document that were added, changed or removed (the host's
+   * diff against another version). Each listed state's face gets `data-change` and a word
+   * ("Added"), and its name and the details panel say it too. Unknown ids are ignored.
+   */
+  readonly changes?: MachineTreeChanges;
   /** Share one run between views: pass `useMachineSimulation(...)` from the host. */
   readonly simulation?: MachineSimulation;
   /** Called with the live snapshot whenever the local run changes (`null` when stopped). */
@@ -299,7 +311,12 @@ export function MachineTreeRoot({
                         {children}
                         {chromeless ? (
                           <span id={descriptionId} hidden>
-                            {describeMachine(ctl.base.rootGraph)}
+                            {[
+                              describeMachine(ctl.base.rootGraph),
+                              describeChanges(ctl.base.document, ctl.base.changes),
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
                           </span>
                         ) : (
                           <>

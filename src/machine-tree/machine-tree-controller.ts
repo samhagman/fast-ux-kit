@@ -38,6 +38,7 @@ import type {
 import { useLayoutController, type LayoutCtx } from "./machine-tree-layout.js";
 import { useNavigationController, type NavigationCtx } from "./machine-tree-navigation.js";
 import { useSimulationController, type SimulationCtx } from "./machine-tree-run.js";
+import { changeMap, type MachineTreeChange } from "./machine-tree-logic.js";
 import {
   createViewStore,
   useEvent,
@@ -84,6 +85,8 @@ export interface TreeBase {
   readonly issues: ReadonlyMap<string, readonly string[]>;
   /** Root-machine state id → row id. */
   readonly stateRowIds: ReadonlyMap<string, string>;
+  /** The host's `changes`: node id → added, changed or removed (unknown ids dropped). */
+  readonly changes: ReadonlyMap<string, MachineTreeChange>;
   readonly documentItems: number;
   readonly store: ViewStore;
   readonly handoff: FocusHandoff;
@@ -238,6 +241,12 @@ export function useMachineTreeController(props: MachineTreeProps): MachineTreeCo
     () => document.machines.reduce((n, m) => n + 1 + m.nodes.length + m.transitions.length, 0),
     [document],
   );
+  // Keyed by value, not identity: a host that passes a fresh literal each render redraws no row.
+  const changeKey = props.changes ? JSON.stringify(props.changes) : "";
+  const changes = React.useMemo(
+    () => changeMap(document, changeKey ? JSON.parse(changeKey) : undefined),
+    [document, changeKey],
+  );
 
   /* — element registry — */
   const [elements] = React.useState(() => new Map<string, HTMLElement>());
@@ -289,6 +298,7 @@ export function useMachineTreeController(props: MachineTreeProps): MachineTreeCo
     links,
     issues,
     stateRowIds,
+    changes,
     documentItems,
     store,
     handoff,
@@ -332,6 +342,7 @@ export function useMachineTreeController(props: MachineTreeProps): MachineTreeCo
       first,
       links,
       issues,
+      changes,
       rootMachineId: rootGraph.id,
       inspectionMachineId:
         mode === "inspect" && !inspection.mismatch ? inspection.frame?.machineId : undefined,
@@ -366,6 +377,7 @@ export function useMachineTreeController(props: MachineTreeProps): MachineTreeCo
       first,
       links,
       issues,
+      changes,
       rootGraph.id,
       mode,
       inspection.mismatch,

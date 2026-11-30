@@ -251,6 +251,44 @@ does not work out a kind from a state's name or its routes, so a state with no
 `meta` shows none. `validateMachineDocument` reports a malformed `meta` as
 `invalid-node-field`. Machine Graph and the legacy `MachineTreeView` ignore it.
 
+### Comparing versions
+
+To show two versions of a machine side by side, draw each with its own tree and
+pass the host's diff as `changes`: the node ids of that document that were
+added, changed or removed. The tree does not diff anything itself.
+
+```tsx
+import { MachineTree, type MachineTreeChanges } from "@samhagman/fast-ux-kit/machine-tree";
+
+// vendor-onboarding v1 → v2, from the host's diff.
+const before: MachineTreeChanges = { changed: ["securityReview"], removed: ["legalReview"] };
+const after: MachineTreeChanges = {
+  added: ["financeReview", "routing"],
+  changed: ["securityReview"],
+};
+
+<div className="grid grid-cols-2 gap-4">
+  <MachineTree document={v1} chrome="none" label="Version 1" changes={before} />
+  <MachineTree document={v2} chrome="none" label="Version 2" changes={after} />
+</div>;
+```
+
+| Where             | What it shows                                             |
+| ----------------- | --------------------------------------------------------- |
+| The state's face  | `data-change` and a 2px edge on its inline start          |
+| Beside its name   | "Added", "Changed" or "Removed" (`data-mt-change`)        |
+| A screen reader   | "Finance review, state, added"                            |
+| The details panel | A `change` fact when the state is selected                |
+| `chrome="none"`   | Its description adds "Added: Finance review and Routing." |
+
+The default colours are the kit's `--success` (added), `--warning` (changed) and
+`--destructive` (removed), through `--mt-change`. A theme restyles
+`[data-mt-face][data-change]` and `[data-mt-change]`. The word is always there,
+so the change never rests on colour alone. Ids the document does not have, and
+notes, are ignored; an id in two lists keeps the first of added, changed,
+removed. Without `changes`, nothing is drawn differently. Only states are marked,
+not transitions. Machine Graph and the legacy `MachineTreeView` do not take it.
+
 ### Simulation
 
 The Simulation panel retains the existing dry-run previews, payload editor,
