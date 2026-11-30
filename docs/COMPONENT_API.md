@@ -280,6 +280,12 @@ a `title` (any React content) and an optional `description`, plus these optional
 - `meta`: a muted line under the description, such as who acted and when.
 - `aside`: trailing content at the inline end of the row, such as a sequence number,
   in tabular numerals.
+- `tone`: a status colour for the marker, `"neutral"`, `"info"`, `"success"`,
+  `"warning"` or `"error"` (Badge's tones), set as `data-tone`. The border and symbol
+  take the tone, the fill a tint of it; the item keeps its state and shape, so a log
+  entry still running reads `"success"` and one that is stuck `"warning"` beside
+  complete entries. Pair it with a `statusLabel` so the meaning isn't colour alone. A
+  `data-tone` a theme styles itself keeps the theme's look.
 
 `variant="log"` draws a read-only history of entries. It renders a `role="log"` region
 named by `label` around the ordered list (ARIA doesn't allow `role="log"` on `<ol>`

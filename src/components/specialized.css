@@ -196,3 +196,36 @@
     background: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
   }
 }
+
+/* Steps: a tone (an item's `tone`, Badge's five) recolours the marker in its status colour, keeping its
+   shape: the border and the number, check or icon in the tone pulled toward the foreground so they stay
+   readable, the fill a tint. Only the kit's five tones are styled, so a theme's own data-tone keeps the
+   theme's look. */
+[data-slot="steps"] [data-state][data-tone="neutral"] {
+  --fux-step-tone: var(--muted-foreground);
+}
+[data-slot="steps"] [data-state][data-tone="info"] {
+  --fux-step-tone: var(--signal);
+}
+[data-slot="steps"] [data-state][data-tone="success"] {
+  --fux-step-tone: var(--success);
+}
+[data-slot="steps"] [data-state][data-tone="warning"] {
+  --fux-step-tone: var(--warning);
+}
+[data-slot="steps"] [data-state][data-tone="error"] {
+  --fux-step-tone: var(--destructive);
+}
+[data-slot="steps"]
+  [data-state]:is(
+    [data-tone="neutral"],
+    [data-tone="info"],
+    [data-tone="success"],
+    [data-tone="warning"],
+    [data-tone="error"]
+  ) {
+  border-color: color-mix(in oklab, var(--fux-step-tone) 65%, var(--foreground));
+  background-color: color-mix(in oklab, var(--fux-step-tone) 12%, var(--background));
+  color: color-mix(in oklab, var(--fux-step-tone) 65%, var(--foreground));
+  --tw-ring-shadow: 0 0 #0000;
+}
