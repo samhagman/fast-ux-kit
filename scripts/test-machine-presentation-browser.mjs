@@ -7,8 +7,9 @@
 // React Flow credit either, at desktop or phone width. In both, a graph box draws no "STATE" or
 // "FINAL"; a state with metadata draws its kind's icon, name and summary in Machine Tree's tint.
 // The inspector's state list and the phone's peek bar follow the same rule, and no compound box
-// draws "COMPOUND". Two graphs (or two trees) on one page repeat no element id, and each graph's
-// arrows end in its own arrowheads.
+// draws "COMPOUND". A state an inspection observes draws the observation's status beside its name.
+// Two graphs (or two trees) on one page repeat no element id, and each graph's arrows end in its own
+// arrowheads.
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -621,6 +622,110 @@ try {
         await page
           .locator(view)
           .screenshot({ path: resolve(artifacts, `kinds-${chrome}-${width}-${scheme}.png`) });
+        await page.close();
+      }
+  /*
+   * The observed state's word, on Studio's synthetic run (`?inspect=1`): an observation with status
+   * "waiting" marks Awaiting approval and Queued for dispatch, two parallel leaves. Each draws
+   * WAITING beside its name, inside its header, in its live name's colour, with `data-status`; no
+   * other box draws a word; each accessible name says "active, waiting"; and a picture's description
+   * says where the run is.
+   */
+  for (const chrome of ["full", "none"])
+    for (const scheme of ["light", "dark"])
+      for (const width of [1280, 375]) {
+        const page = await browser.newPage({
+          viewport: { width, height: 900 },
+          colorScheme: scheme,
+          reducedMotion: "reduce",
+        });
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+        const at = `running word, chrome=${chrome}, ${width}px ${scheme}`;
+        const view =
+          chrome === "none"
+            ? '[data-slot="machine-graph"][data-chrome="none"]'
+            : '[data-slot="machine-graph"]:not([data-chrome])';
+        await page.goto(
+          `${base}?inspect=1${chrome === "none" ? "&chrome=none" : ""}#/machine-graph`,
+        );
+        await page.locator(`${view} .react-flow__node[data-id="waiting"]`).waitFor();
+        await settled(page, `${view} .react-flow__viewport`);
+        const seen = await page.evaluate((v) => {
+          const root = document.querySelector(v);
+          const boxes = [...root.querySelectorAll(".react-flow__node")]
+            .filter((node) => node.getAttribute("aria-label"))
+            .map((node) => {
+              const word = node.querySelector("[data-status]");
+              const name = node.querySelector("span[title]");
+              const outer = node.getBoundingClientRect();
+              const rect = word?.getBoundingClientRect();
+              const head = word?.parentElement.getBoundingClientRect();
+              return {
+                id: node.dataset.id,
+                label: node.getAttribute("aria-label"),
+                status: word?.dataset.status ?? null,
+                // innerText applies text-transform: the word as drawn.
+                drawn: word?.innerText ?? null,
+                colour: word ? getComputedStyle(word).color : null,
+                nameColour: name ? getComputedStyle(name).color : null,
+                inside:
+                  !rect ||
+                  (rect.left >= outer.left - 0.5 &&
+                    rect.right <= outer.right + 0.5 &&
+                    rect.top >= head.top - 0.5 &&
+                    rect.bottom <= head.bottom + 0.5),
+              };
+            });
+          const described = root.getAttribute("aria-describedby");
+          return {
+            boxes,
+            description: described ? document.getElementById(described)?.textContent : null,
+          };
+        }, view);
+        const byId = Object.fromEntries(seen.boxes.map((box) => [box.id, box]));
+        const live = ["waiting", "queued"].map((id) => byId[id]);
+        check(
+          `${at}: Awaiting approval and Queued for dispatch draw WAITING beside their names`,
+          live.every((box) => box?.status === "waiting" && box.drawn === "WAITING"),
+          live,
+        );
+        check(
+          `${at}: no other box draws a status word`,
+          seen.boxes.filter((box) => box.status).length === 2,
+          seen.boxes.filter((box) => box.status).map((box) => box.id),
+        );
+        check(
+          `${at}: the word sits in its box's header`,
+          live.every((box) => box?.inside),
+          live,
+        );
+        check(
+          `${at}: the word takes the live name's colour`,
+          live.every((box) => box?.colour && box.colour === box.nameColour),
+          live.map((box) => [box?.colour, box?.nameColour]),
+        );
+        check(
+          `${at}: the accessible names say active and waiting`,
+          byId.waiting?.label ===
+            "Awaiting approval, state, approval, active, waiting, 1 outgoing, in Review" &&
+            /^Queued for dispatch, state, invoke, active, waiting, /.test(
+              byId.queued?.label ?? "",
+            ) &&
+            !/active/.test(byId.review?.label ?? ""),
+          seen.boxes.map((box) => box.label),
+        );
+        if (chrome === "none")
+          check(
+            `${at}: the description says where the run is`,
+            / Now in Awaiting approval and Queued for dispatch: waiting\.$/.test(
+              seen.description ?? "",
+            ),
+            seen.description,
+          );
+        await page
+          .locator(view)
+          .screenshot({ path: resolve(artifacts, `running-${chrome}-${width}-${scheme}.png`) });
         await page.close();
       }
   /*

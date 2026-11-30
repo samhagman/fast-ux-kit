@@ -52,16 +52,30 @@ export function startsHere(graph: MachineGraph, node: MachineNode) {
   );
 }
 
+/**
+ * What an inspection session observes: the live leaves of the inspected observation and its status
+ * (`observedStatus`). Only Inspect has one; a local simulation says where it is in its own words.
+ */
+export type ObservedRun = {
+  readonly leafIds: ReadonlySet<string>;
+  readonly status?: string;
+};
+
 export function nodeAriaLabel(
   graph: MachineGraph,
   node: MachineNode,
   presentation?: MachinePresentation,
+  observed?: ObservedRun,
 ) {
   const out = graph.transitions.filter((t) => t.sourceId === node.id).length;
   const parent = node.parentId ? graph.nodes.find((n) => n.id === node.parentId)?.label : undefined;
+  const live = !!observed?.leafIds.has(node.id);
   return [
     // What it is, even where the box draws no word, then the host's label and what the state does.
     `${node.label}, ${spokenKind(graph, node, presentation)}`,
+    // An observed state: Machine Tree's word for it ("active"), then the observation's status.
+    live ? "active" : "",
+    live ? (observed!.status ?? "") : "",
     node.kind !== "note" ? `${out} outgoing` : "",
     parent ? `in ${parent}` : "",
     startsHere(graph, node) ? "starts here" : "",
@@ -92,6 +106,7 @@ export function buildNodes(
   previous: readonly FlowNode[],
   describedBy: (help: NodeHelp) => string,
   presentation?: MachinePresentation,
+  observed?: ObservedRun,
 ): FlowNode[] {
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   const prev = new Map(previous.map((n) => [n.id, n]));
@@ -144,7 +159,7 @@ export function buildNodes(
       data: { node, container, parallelRegion: parentNode?.kind === "parallel" },
       selected: node.id === selectedId,
       draggable,
-      ariaLabel: nodeAriaLabel(graph, node, presentation),
+      ariaLabel: nodeAriaLabel(graph, node, presentation, observed),
       // A pseudo-state is a dot: its meaning ("starts here") lives in its target's label.
       ...(node.kind === "initial"
         ? { focusable: false, domAttributes: { "aria-hidden": true } }
@@ -185,6 +200,27 @@ function useNodeState(id: string) {
   const simulating = mv.simulating;
   const sim: SimState = simStateOf({ leaf, ancestor: active && !leaf, simulating });
   return { mv, active, leaf, simulating, sim };
+}
+
+/**
+ * The observed state's word beside its name: the inspected observation's own status ("running",
+ * "waiting"), drawn as the kind tags are but in the live name's colour, so the state that is running
+ * is not marked by colour alone. `data-status` carries the status for a theme. Only in Inspect, only
+ * on the live leaves; the node's accessible name says it too (`nodeAriaLabel`).
+ */
+function RunWord({ id }: { readonly id: string }) {
+  const mv = useDiagram();
+  const status = mv.leafIds.has(id) ? mv.observedStatus : undefined;
+  if (!status) return null;
+  return (
+    <span
+      data-status={status}
+      dir="auto"
+      className="shrink-0 font-mono text-[9.5px] tracking-wider text-[color:var(--sim-name,var(--signal))] uppercase"
+    >
+      {status}
+    </span>
+  );
 }
 
 /** Inline rename: Enter commits (one undo step), Esc cancels, blur commits. */
@@ -333,6 +369,7 @@ export function StateNode({ id, data, selected }: NodeProps<Node<StateData, "sta
             {node.label}
           </span>
         )}
+        <RunWord id={id} />
         {sub && node.machineId ? (
           // The submachine's kind tag is its Open control: inside the header, never straddling the border.
           <button
@@ -452,6 +489,7 @@ export function GroupNode({ id, data, selected }: NodeProps<Node<StateData, "gro
             {node.label}
           </span>
         )}
+        <RunWord id={id} />
         {tag && (
           <span className="ms-auto shrink-0 font-mono text-[9.5px] tracking-wider text-[color:var(--sim-tag,var(--muted-foreground))] uppercase">
             {tag}
