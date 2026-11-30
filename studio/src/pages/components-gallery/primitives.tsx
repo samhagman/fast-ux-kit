@@ -422,7 +422,7 @@ export const primitiveFixtures: Readonly<Record<string, ComponentFixture>> = {
     ],
   ),
   Command: example(
-    "Type to filter the commands. Arrow keys move, Enter runs the highlighted one.",
+    "Type to filter the commands; a group with no match hides, heading and separator too. Arrow keys move, Enter runs the highlighted one.",
     (s) => {
       const commands = (
         <>
@@ -480,6 +480,13 @@ export const primitiveFixtures: Readonly<Record<string, ComponentFixture>> = {
         value: "dark",
         expect: '[data-slot="command-item"]',
         text: "Switch to dark theme",
+      },
+      {
+        target: '[data-slot="command-input"]',
+        event: "input",
+        value: "dark",
+        expect: '[data-slot="command-group"][hidden]',
+        text: "Notes",
       },
       click('[data-slot="command-item"]', ".fixture-status", "Dark theme"),
     ],

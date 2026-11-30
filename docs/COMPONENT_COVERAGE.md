@@ -11,7 +11,10 @@ every entry's parts from its import path and checks that each `components/ui`
 file is either listed or backed by a named family. `npm run test:consumer`
 imports every entry from its import path in the packed package.
 `tests/command-scroll.test.tsx` checks that typing in an inline `Command` leaves
-the page's scroll position alone.
+the page's scroll position alone. `tests/command-groups.test.tsx` checks that a
+group with no matching item hides with its heading, that a separator shows only
+between items that still show (or with `alwaysRender`), and that `forceMount`
+and `shouldFilter={false}` keep their groups.
 
 ## Executable coverage
 
