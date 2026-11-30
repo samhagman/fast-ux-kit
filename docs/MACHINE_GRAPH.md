@@ -59,6 +59,13 @@ submachine cannot be opened from a picture. An inspection session still marks
 its active states. The machine sits on the `--surface` colour with nothing drawn
 behind it.
 
+One page can hold as many views as it likes, in either chrome. Every element id a
+view renders is its own, made from React's `useId`: its arrowheads, its dot grid,
+its screen-reader descriptions and live region, and the ids React Flow gives its
+handles and minimap. No id repeats on the page, and each view's arrows end in its
+own arrowheads. Studio's Machine Graph page shows two at `?pair`; Machine Tree's
+page does the same.
+
 ### Sending an event
 
 A guard is an opaque host function, so the view cannot read which payload it
