@@ -467,7 +467,7 @@ export const machineLabCases: readonly MachineLabCase[] = [
     id: "support",
     label: "Nested handoff",
     description:
-      "Compound state navigation, a parent-owned transition and a separately browsable submachine.",
+      "Compound state navigation, a parent-owned transition and a separately browsable submachine. Its stacked-squares icon marks it on its box, in the state list and in the phone's peek bar.",
     document: support,
     options: {},
     scenarios: [

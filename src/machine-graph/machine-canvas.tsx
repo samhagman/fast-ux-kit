@@ -145,7 +145,10 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
     return () => cancelAnimationFrame(timer);
   }, [mv.revealRequest, mv.machineId, layout, nodes.length, flow, dom]);
   // Per-instance ids: SVG markers and node descriptions never collide across two views on a page.
+  // React Flow's own ids (its descriptions, live region, dot-grid pattern, minimap title, handle
+  // ids) take `flowId`; without it every view on the page would use React Flow's default "1".
   const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const flowId = `mv-${uid}`;
   const describedBy = React.useCallback((help: NodeHelp) => `mv-${uid}-help-${help}`, [uid]);
 
   /** Fits the machine into the clear band (between palette, controls, peek bar or sheet). */
@@ -575,6 +578,7 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
         </svg>
         <NodeDescriptions idFor={describedBy} />
         <ReactFlow<FlowNode, FlowEdge>
+          id={flowId}
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}

@@ -80,6 +80,11 @@ fold buttons are the only tab stops, each a button named "Fold {name}" or
 `defaultCollapsedIds={[]}` opens every region; an inspection session or
 `activeStates` still marks where the run is.
 
+One page can hold as many trees as it likes, in either chrome. Every element id a
+tree renders is its own, made from React's `useId`, as in Machine Graph: no id
+repeats on the page, and each tree's descriptions and labels point inside it.
+Studio's Machine Tree page shows two at `?pair`.
+
 ### Flow outline
 
 A container's states are placed by how the machine moves through them, not by the

@@ -2,6 +2,7 @@ import * as React from "react";
 import type { MachineDocument } from "@samhagman/fast-ux-kit/core";
 import { machineLabCases } from "@/demo/machine-lab-data";
 import { MachineObservationDemo } from "@/demo/machine-observation-demo";
+import { MachinePairDemo } from "@/demo/machine-pair-demo";
 import { MachinePresentationDemo } from "@/demo/machine-presentation-demo";
 import {
   MachineGraphView,
@@ -31,6 +32,7 @@ import {
  * viewer: `document` + `readOnly`, no `onDocumentChange`; "Push update" plays a server changing the
  * document, and the view re-renders from the prop. `?dir=rtl`: a right-to-left page.
  * `?chrome=none` (the Presentation button): the example as a picture on a page, `chrome="none"`.
+ * `?pair`: two canvases on one page, the example and the next one (each view's ids are its own).
  */
 type Host = "listen" | "clone" | "late" | "reject";
 const HOSTS: readonly Host[] = ["listen", "clone", "late", "reject"];
@@ -63,6 +65,7 @@ export function MachineGraphPage() {
     () => new URLSearchParams(window.location.search).get("inspect") === "1",
   );
   const [presentation, setPresentation] = React.useState(() => params.get("chrome") === "none");
+  const [pair] = React.useState(() => params.has("pair"));
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-11 shrink-0 items-center gap-3 border-b bg-background/60 px-4">
@@ -147,6 +150,8 @@ export function MachineGraphPage() {
           </MachinePresentationDemo>
         ) : inspectDemo ? (
           <MachineObservationDemo dir={dir} />
+        ) : pair ? (
+          <MachinePairDemo key={caseId} lab={lab} dir={dir} />
         ) : viewer ? (
           <MachineGraphView key={caseId} document={served} {...shared} readOnly />
         ) : host === "clone" || host === "late" || host === "reject" ? (
