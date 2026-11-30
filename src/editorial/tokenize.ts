@@ -11,7 +11,7 @@ export type CodeTokenKind =
   | "keyword"
   /** An element's name in HTML, SVG, XML or JSX. */
   | "tag"
-  /** A name given a value: an attribute or JSX prop, or a JSON key. */
+  /** A name given a value: an attribute or JSX prop, a CSS property or a JSON key. */
   | "attr"
   /** A character reference in markup, such as `&amp;`. */
   | "entity";
@@ -36,6 +36,8 @@ interface Grammar {
   readonly verbatim?: boolean;
   /** A string followed by `:` is a key (JSON). */
   readonly keys?: boolean;
+  /** `color:` in a declaration is a property name, and `@media` an at-rule (CSS). */
+  readonly properties?: boolean;
 }
 
 const words = (list: string) => new Set(list.split(" ").filter(Boolean));
@@ -84,7 +86,13 @@ const GRAMMARS: Record<string, Grammar> = {
       "as async await break case catch class continue default defer do else enum extension false final for func guard if import in init let nil private protocol public return self static struct switch throw throws true try var where while",
     ),
   },
-  css: { line: [], block: ["/*", "*/"], quotes: ['"', "'"], keywords: words("") },
+  css: {
+    line: [],
+    block: ["/*", "*/"],
+    quotes: ['"', "'"],
+    keywords: words(""),
+    properties: true,
+  },
   yaml: {
     line: ["#"],
     spacedComment: true,
@@ -127,6 +135,8 @@ const JSX_NAME = /[A-Za-z_$][\w$:.-]*/y;
 const ATTR_NAME = /[^\s"'<>/={}]+/y;
 const UNQUOTED = /[^\s"'=<>`]+/y;
 const ENTITY = /&(?:#\d+|#[xX][\da-fA-F]+|[A-Za-z][A-Za-z\d]*);/y;
+const CSS_PROPERTY = /-{0,2}[A-Za-z_][\w-]*/y;
+const AT_RULE = /@[A-Za-z][\w-]*/y;
 
 // Not `<` or `>`: in markup, `</p>` is far more common than a regex after a comparison.
 const REGEX_AFTER = new Set("(,=:[!&|?{};+-*%~^".split(""));
@@ -168,6 +178,19 @@ function regexEnd(code: string, start: number): number {
     }
   }
   return -1;
+}
+
+/** Whether the CSS from `at` reaches `;`, `}` or the end before a `{`, skipping strings. */
+function declares(code: string, at: number): boolean {
+  for (let j = at; j < code.length; j += 1) {
+    const char = code[j]!;
+    if (char === '"' || char === "'") {
+      j += 1;
+      while (j < code.length && code[j] !== char && code[j] !== "\n") j += code[j] === "\\" ? 2 : 1;
+    } else if (char === "{") return false;
+    else if (char === ";" || char === "}") return true;
+  }
+  return true;
 }
 
 /** Just past the `}` that closes the `{` at `start`, skipping strings and comments, or -1. */
@@ -405,6 +428,28 @@ function lexScript(code: string, grammar: Grammar, jsx: boolean, push: Push): vo
       push(grammar.keys && after(stop) === ":" ? "attr" : "string", code.slice(i, stop));
       i = stop;
       continue;
+    }
+    if (grammar.properties) {
+      const rule = code[i] === "@" ? sticky(AT_RULE, code, i) : "";
+      if (rule) {
+        push("keyword", rule);
+        i += rule.length;
+        continue;
+      }
+      const name = /[\w-]/.test(code[i - 1] ?? "") ? "" : sticky(CSS_PROPERTY, code, i);
+      const prev = name ? before(i).char : "";
+      // A declaration starts a line or follows `{` or `;`, and its value ends before any `{`:
+      // `a:hover {` is a selector.
+      if (
+        name &&
+        after(i + name.length) === ":" &&
+        (prev === "" || prev === "\n" || prev === "{" || prev === ";") &&
+        declares(code, i + name.length)
+      ) {
+        push("attr", name);
+        i += name.length;
+        continue;
+      }
     }
     IDENT.lastIndex = i;
     const ident = IDENT.exec(code);

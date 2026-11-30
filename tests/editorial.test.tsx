@@ -282,6 +282,7 @@ test("markup marks tags, attribute names, values, comments and entities", () => 
       [
         "tag:style",
         "comment:/* x */",
+        "attr:b",
         'string:"c"',
         "tag:style",
         "tag:script",
@@ -328,6 +329,27 @@ test("JSX in tsx and jsx marks tag and attribute names, and leaves generics and 
   // Plain TypeScript never reads markup.
   assert.deepEqual(markedTokens('const x = <Tab id="a" />;', "ts"), [
     ["keyword:const", 'string:"a"'],
+  ]);
+});
+
+test("CSS marks property names and at-rules, and leaves selectors alone", () => {
+  assert.deepEqual(
+    markedTokens(
+      '@media (max-width: 40rem) {\n  a:hover, .tag::before { --gap: 4px; color: var(--fg); content: "{"; }\n}',
+      "css",
+    ),
+    [
+      ["keyword:@media", "number:40"],
+      ["attr:--gap", "number:4", "attr:color", "attr:content", 'string:"{"'],
+      [],
+    ],
+  );
+  // A selector with a pseudo-class on its own line is not a declaration.
+  assert.deepEqual(markedTokens("a:focus-visible\n{\n  -webkit-appearance: none;\n}", "css"), [
+    [],
+    [],
+    ["attr:-webkit-appearance"],
+    [],
   ]);
 });
 

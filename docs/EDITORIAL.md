@@ -198,8 +198,10 @@ Markup has three more kinds of token. In `html`, `svg` and `xml`, tag names are
 `comment` and character references such as `&amp;` are `entity`. A `style` or
 `script` element is read as CSS or script. In `tsx` and `jsx`, JSX elements get
 the same tag and attribute marks, and their text stays plain; `ts` and `js` never
-read markup. JSON keys are `attr`, so a theme can set them apart from string
-values. `md` (or `markdown`) marks headings as `keyword`, code spans and link
+read markup. In `css`, property names are `attr` and at-rules such as `@media`
+are `keyword`; selectors stay plain. JSON keys are `attr`, so a theme can set
+them apart from string values. `md` (or `markdown`) marks headings as `keyword`,
+code spans and link
 targets as `string`, reads fenced code in the fence's language, and reads any
 HTML inside it as markup.
 

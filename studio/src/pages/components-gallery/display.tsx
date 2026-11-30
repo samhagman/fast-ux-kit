@@ -8,7 +8,7 @@ const listing = `export function wordCount(note: string): number {
 }`;
 
 // Markup marks tag names, attribute names, values, comments and character references; JSX in
-// tsx gets the same tag and attribute marks.
+// tsx gets the same tag and attribute marks, and CSS marks property names and at-rules.
 const markupListing = `<!-- Share a note with its readers -->
 <button type="button" class="share" aria-label="Share &ldquo;Garden&rdquo;">
   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" /></svg>
@@ -20,6 +20,10 @@ const jsxListing = `export function ShareButton({ title }: { title: string }) {
       Share {title}
     </Button>
   );
+}`;
+const cssListing = `/* The share button on a narrow screen */
+@media (max-width: 40rem) {
+  .share:hover { --gap: 4px; padding: 0 var(--gap); content: "Share"; }
 }`;
 
 // A styled transcript: a decorative bar on each line, a dim label, a bold name, a green mark and
@@ -60,7 +64,7 @@ export const displayFixtures: Readonly<Record<string, ComponentFixture>> = {
             plain
           />
         </Variants>
-        <Variants title="Markup and JSX" layout="stack">
+        <Variants title="Markup, JSX and CSS" layout="stack">
           <C.CodeBlock
             className="w-full"
             code={markupListing}
@@ -73,6 +77,13 @@ export const displayFixtures: Readonly<Record<string, ComponentFixture>> = {
             code={jsxListing}
             language="tsx"
             filename="src/notes/share-button.tsx"
+            plain
+          />
+          <C.CodeBlock
+            className="w-full"
+            code={cssListing}
+            language="css"
+            filename="notes/share.css"
             plain
           />
         </Variants>
