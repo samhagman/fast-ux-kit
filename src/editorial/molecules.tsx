@@ -371,10 +371,31 @@ export function Terminal({
   ...props
 }: TerminalProps) {
   const rows = terminalRows(children, { prompt, ansi });
+  // Lines wrap by default. A theme that lets the transcript scroll sideways instead gets a named
+  // tab stop while it overflows, so the keyboard can scroll it (as CommandLine's track does).
+  // Server markup is the fitting case until the browser measures.
+  const pre = React.useRef<HTMLPreElement>(null);
+  const [overflowing, setOverflowing] = React.useState(false);
+  React.useEffect(() => {
+    const node = pre.current;
+    if (!node) return;
+    const measure = () => setOverflowing(node.scrollWidth > node.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [children, prompt, ansi]);
   return (
     <div className={cx("fux-terminal", className)} data-ground={ground} {...props}>
       {title && <div className="fux-terminal-title">{title}</div>}
-      <pre className="fux-terminal-pre">
+      <pre
+        ref={pre}
+        className="fux-terminal-pre"
+        tabIndex={overflowing ? 0 : undefined}
+        role={overflowing ? "region" : undefined}
+        aria-label={overflowing ? (title ?? "Terminal") : undefined}
+      >
         {rows.map((row, index) => {
           const typed = row.kind === "in";
           return (

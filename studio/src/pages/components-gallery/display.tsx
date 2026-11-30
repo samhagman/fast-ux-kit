@@ -113,6 +113,20 @@ $ ls export | head -2
             {ansiTranscript}
           </C.Terminal>
         </Variants>
+        <Variants title="A theme that scrolls instead of wrapping" layout="stack">
+          {/* a theme's own rule: the transcript scrolls sideways, so while it overflows it is a tab stop */}
+          <style>
+            {
+              ".studio-terminal-scrolls .fux-terminal-pre { white-space: pre; overflow-x: auto; overflow-wrap: normal; }"
+            }
+          </style>
+          <div className="w-full max-w-sm">
+            <C.Terminal title="Scrolling transcript" className="studio-terminal-scrolls">
+              {`$ fieldbook export --format markdown --include-attachments --out ./export/2028-02
+Wrote 42 notes and 17 attachments to ./export/2028-02`}
+            </C.Terminal>
+          </div>
+        </Variants>
       </>
     ),
     ".fux-terminal",
