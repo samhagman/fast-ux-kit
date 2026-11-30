@@ -95,6 +95,14 @@ export function describeBlocked(event: string, reason: string): string {
   return `${event} blocked — ${reason}`;
 }
 
+/**
+ * Where an inspected run is, for a picture's description: the observed leaves, then the
+ * observation's own status when it has one. "Now in Draft: running."
+ */
+export function describeObserved(leaves: readonly string[], status?: string): string {
+  return `Now in ${where(leaves)}${status ? `: ${status}` : ""}.`;
+}
+
 /** The reason half of a blocked sentence for a guard that returned anything but `true`. */
 export const guardIsFalse = (guard: string | readonly string[]) =>
   `guard ${typeof guard === "string" ? guard : guard.join(" / ")} is false`;

@@ -42,9 +42,12 @@ import { KIND_LABEL, subtreeOf, useCanvas, useMachineChrome } from "./machine-co
 import {
   DragContext,
   buildNodes,
+  nodeAriaLabel,
   nodeTypes,
   type FlowNode,
   type NodeHelp,
+  type ObservedRun,
+  type StateData,
 } from "./machine-nodes.js";
 import {
   EDGE_Z,
@@ -165,6 +168,30 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
     return () => cancelAnimationFrame(frame);
   }, [chrome.chromeless, width, height]);
 
+  // What an inspection session observes, for the accessible names: Inspect only.
+  const observed = React.useMemo<ObservedRun | undefined>(
+    () => (mv.mode === "inspect" ? { leafIds: mv.leafIds, status: mv.observedStatus } : undefined),
+    [mv.mode, mv.leafIds, mv.observedStatus],
+  );
+  const observedRef = React.useRef(observed);
+  observedRef.current = observed;
+  // A new observation renames only the nodes whose live words changed; positions stay put.
+  React.useEffect(() => {
+    setNodes((current) => {
+      let changed = false;
+      const next = current.map((n) => {
+        const node = (n.data as Partial<StateData>).node;
+        if (!node || node.kind === "initial") return n;
+        const ariaLabel = nodeAriaLabel(mv.graph, node, mv.presentation, observed);
+        if (ariaLabel === n.ariaLabel) return n;
+        changed = true;
+        return { ...n, ariaLabel };
+      });
+      return changed ? next : current;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [observed]);
+
   // Rebuild flow nodes from each fresh layout. Positions come from layout (which already
   // honours the user's pinned positions); measurement and selection carry over.
   React.useEffect(() => {
@@ -180,6 +207,7 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
       nodesRef.current,
       describedBy,
       mv.presentation,
+      observedRef.current,
     );
     const shifted = next.some((n) => {
       const was = before.get(n.id);

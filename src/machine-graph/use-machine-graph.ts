@@ -337,6 +337,17 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
   );
   const editable = canEdit && mode === "design";
   const inspection = useMachineInspection(document, options);
+  /**
+   * The inspected observation's `status` ("running", "waiting"), while that observation marks
+   * states on this machine: the word its live states show beside their names. The host's own
+   * word, shown as given; undefined outside Inspect, on a mismatch, or when the frame has none.
+   */
+  const observedStatus =
+    mode === "inspect" && inspection.frame?.machineId === machineId && !inspection.mismatch
+      ? inspection.frame.status?.trim() || undefined
+      : undefined;
+  // Every state keeps room for that word (at least RUNNING's), so boxes hold their size as the run moves.
+  const statusChars = observedStatus ? Math.max(7, observedStatus.length) : 0;
   const [innerSelection, setInnerSelection] = React.useState<MachineSelection>(null);
   const controlledSelection = options.selection !== undefined;
   const selection = controlledSelection ? options.selection! : innerSelection;
@@ -511,7 +522,8 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
     const hintKey = JSON.stringify(
       [...hints].filter(([id]) => graph.nodes.some((n) => n.id === id)),
     );
-    const keyFor = (dir: string) => `${dir}|${compact ? "stack" : "wide"}|${hintKey}|${structure}`;
+    const keyFor = (dir: string) =>
+      `${dir}|${compact ? "stack" : "wide"}|${statusChars}|${hintKey}|${structure}`;
     const finish = (raw: MachineGraphLayout & { direction: MachineDirection }) => {
       if (!live) return;
       setLayoutError(null);
@@ -527,6 +539,7 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
       layoutMachineAuto(graph, requestedDirection, viewportFor(), hints, {
         stackRegions: compact,
         engine: layoutEngine,
+        statusChars,
       })
         .then((raw) => {
           const cache = elkCache.current;
@@ -541,7 +554,7 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
     return () => {
       live = false;
     };
-  }, [graph, requestedDirection, hints, compact, layoutEngine]);
+  }, [graph, requestedDirection, hints, compact, layoutEngine, statusChars]);
 
   /** The canvas reports natural content heights; differences > 1px re-run layout once. */
   const reportHeights = React.useCallback(
@@ -1201,6 +1214,7 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
           ? inspection.leafIds
           : new Set<string>()
         : sim.leafIds,
+    observedStatus,
     candidates,
     eventOptions,
     scenarios: options.scenarios ?? [],

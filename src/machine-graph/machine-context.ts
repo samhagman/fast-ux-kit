@@ -27,6 +27,7 @@ type DiagramFacts = Pick<
   | "renaming"
   | "activeSet"
   | "leafIds"
+  | "observedStatus"
   | "preview"
   | "presentation"
   | "candidates"
@@ -83,6 +84,7 @@ export function useDiagramFacts(mv: MachineGraphController): DiagramFacts {
       renaming: mv.renaming,
       activeSet: mv.activeSet,
       leafIds: mv.leafIds,
+      observedStatus: mv.observedStatus,
       preview: mv.preview,
       presentation: mv.presentation,
       candidates,
@@ -102,6 +104,7 @@ export function useDiagramFacts(mv: MachineGraphController): DiagramFacts {
       mv.renaming,
       mv.activeSet,
       mv.leafIds,
+      mv.observedStatus,
       mv.preview,
       mv.presentation,
       candidates,
@@ -138,6 +141,7 @@ type CanvasController = Pick<
   | "activeSet"
   | "candidates"
   | "leafIds"
+  | "observedStatus"
   | "run"
   | "announce"
   | "notify"
@@ -219,6 +223,7 @@ export function useCanvasController(
       presentation: mv.presentation,
       activeSet: diagram.activeSet,
       leafIds: diagram.leafIds,
+      observedStatus: diagram.observedStatus,
       takenIds: diagram.takenIds,
       candidates: diagram.candidates,
     }),
@@ -242,6 +247,7 @@ export function useCanvasController(
       mv.presentation,
       diagram.activeSet,
       diagram.leafIds,
+      diagram.observedStatus,
       diagram.takenIds,
       diagram.candidates,
     ],

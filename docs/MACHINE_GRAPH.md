@@ -56,8 +56,10 @@ Give the box a height, as the full view needs. The drawing is inert, so no state
 or transition is a tab stop; the image's description names the states and says
 each transition as "EVENT [guard] from Source to Target" (up to 40 of each). The view is the one machine `document.rootId` names: a
 submachine cannot be opened from a picture. An inspection session still marks
-its active states. The machine sits on the `--surface` colour with nothing drawn
-behind it.
+its active states, with the observation's status beside their names
+([The observed state's word](#the-observed-states-word)), and the description ends
+with where the run is: "Now in Draft: running." The machine sits on the
+`--surface` colour with nothing drawn behind it.
 
 ### Sending an event
 
@@ -222,6 +224,31 @@ A node's accessible name keeps saying what it is, even where nothing is drawn:
 state, …". A host's `kindLabel` and the state's `meta` follow: "Human review,
 state, approval, Ask: the on-call lead approves, 1 outgoing". The state list's
 rows and the peek bar say the same words.
+
+### The observed state's word
+
+In Inspect, the states an observation marks active take the run colour, and each
+live state also says so in a word: the observation's own `status` ("running",
+"waiting", "done"), drawn in capitals beside its name, in the same mono type as the
+kind tags. The word is the host's string, shown as given: the same word the
+Inspect run panel prints for that observation. Only the live leaves show it; the
+containers around them keep their tint without a word. Parallel leaves each show
+it. While an observation has a status, every state's box keeps room for the word
+(at least RUNNING's), so boxes hold their size as the run moves between them. Keep
+statuses short. With `chrome="full"` and `chrome="none"` alike:
+
+| The observation                             | The live state's box     | Its accessible name                         |
+| ------------------------------------------- | ------------------------ | ------------------------------------------- |
+| `status: "running"`, `activeIds: ["draft"]` | Draft `RUNNING`          | "Draft, state, active, running, 1 outgoing" |
+| No `status`                                 | Draft (the colour alone) | "Draft, state, active, 1 outgoing"          |
+| A version or machine mismatch               | Nothing is marked        | Unchanged                                   |
+
+"active" is Machine Tree's word for the same state. The word carries
+`data-status="<status>"`, so a theme can style a status (`[data-status="waiting"]`)
+or the box around it (`:has([data-status])`). A `chrome="none"` picture's
+description ends with where the run is: "Now in Draft: running.", or "Now in
+Reading and Counting." for parallel leaves without a status. A local simulation
+draws no word: its status bar and peek bar already say where it is.
 
 ### Find across graphs
 

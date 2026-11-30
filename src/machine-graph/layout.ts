@@ -73,6 +73,11 @@ export interface MachineLayoutOptions {
   readonly engine?: MachineLayoutEngine;
   /** Narrow containers: parallel regions stack vertically instead of sitting side by side. */
   readonly stackRegions?: boolean;
+  /**
+   * Room beside every state's name for an observed status word (RUNNING), in characters. Each
+   * state keeps it, not only the live ones, so boxes hold their size as the run moves. 0: none.
+   */
+  readonly statusChars?: number;
 }
 /** Measured content heights fed back from the DOM, keyed by node id and content signature. */
 export type MachineSizeHints = ReadonlyMap<
@@ -126,6 +131,7 @@ export const contentKey = (node: MachineNode) =>
 export function measureNode(
   node: MachineNode,
   hints?: MachineSizeHints,
+  statusChars = 0,
 ): { width: number; height: number } {
   if (node.kind === "initial") return { width: INITIAL_SIZE, height: INITIAL_SIZE };
   const hint = hints?.get(node.id);
@@ -144,7 +150,11 @@ export function measureNode(
       300,
       Math.max(
         164,
-        node.label.length * 7.6 + 48 + KIND_CHARS[node.kind] * 6.4 + 12,
+        node.label.length * 7.6 +
+          48 +
+          KIND_CHARS[node.kind] * 6.4 +
+          12 +
+          (statusChars ? statusChars * 6.4 + 8 : 0),
         longestAction * MONO + 28,
         (node.tags?.length ?? 0) * 72,
         metaWidth(node.meta) + 24,
@@ -280,7 +290,7 @@ export async function layoutMachine(
           children: build(node.id),
         });
       } else {
-        list.push({ id: node.id, ...measureNode(node, hints) });
+        list.push({ id: node.id, ...measureNode(node, hints, options.statusChars) });
       }
     }
     return list;

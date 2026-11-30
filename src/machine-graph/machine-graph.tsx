@@ -36,7 +36,7 @@ import { PeekBar } from "./machine-phone.js";
 import { MachineCommands } from "./machine-commands.js";
 import { viewportDuration } from "./machine-viewport.js";
 import { MachineToasterHost, useMachineToaster } from "../machine-shared/machine-toast.js";
-import { describeMachine } from "../machine-shared/machine-copy.js";
+import { describeMachine, describeObserved } from "../machine-shared/machine-copy.js";
 
 /**
  * Machine Graph: a statechart editor and simulator.
@@ -431,6 +431,15 @@ function MachineGraphInner(props: MachineGraphViewProps) {
               </div>
               <span id={descriptionId} hidden>
                 {describeMachine(mv.graph)}
+                {/* Which state an inspection observes, so the running state isn't colour alone. */}
+                {mv.mode === "inspect" && mv.leafIds.size > 0
+                  ? ` ${describeObserved(
+                      [...mv.leafIds].map(
+                        (id) => mv.graph.nodes.find((n) => n.id === id)?.label ?? id,
+                      ),
+                      mv.observedStatus,
+                    )}`
+                  : null}
               </span>
             </div>
           </ChromeContext.Provider>
