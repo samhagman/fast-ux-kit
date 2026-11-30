@@ -70,6 +70,30 @@ function TokenDemo({ report }: { report: (value: unknown) => void }) {
   );
 }
 
+/** Filters that really go when removed, so keyboard focus can be seen moving to the next tag, then to the group. */
+function RemovableTags({ report }: { report: (value: unknown) => void }) {
+  const all = ["status: waiting", "owner: me", "updated: today"];
+  const [tags, setTags] = React.useState(all);
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <C.TagGroup
+        label="Filters"
+        tags={tags}
+        emptyState="No filters. Everything shows."
+        onRemove={(tag) => {
+          setTags((current) => current.filter((t) => t !== tag));
+          report(tag);
+        }}
+      />
+      {tags.length < all.length && (
+        <C.Button variant="ghost" size="sm" onClick={() => setTags(all)}>
+          Put the filters back
+        </C.Button>
+      )}
+    </div>
+  );
+}
+
 function Box({ children }: { children: React.ReactNode }) {
   return <div className="w-full max-w-64">{children}</div>;
 }
@@ -718,10 +742,13 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
     [key('[role="treeitem"]', "ArrowRight", '[role="treeitem"][aria-expanded="true"]')],
   ),
   TagGroup: example(
-    "Remove a tag while preserving the remaining tags.",
+    "Remove a tag while preserving the remaining tags. Focus moves to the next tag's remove button, then to the group once none are left.",
     (s) => (
       <div className="flex flex-col gap-8">
         <C.TagGroup label="Tags" tags={["planning", "design"]} onRemove={s.report} />
+        <Variants title="Removing by keyboard" layout="stack">
+          <RemovableTags report={s.report} />
+        </Variants>
         <Variants title="Wrapping and truncation" layout="stack">
           <div className="w-full max-w-sm">
             <C.TagGroup

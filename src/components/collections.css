@@ -453,6 +453,12 @@ span.fux-tree-disclosure {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
+  border-radius: calc(var(--radius) - 2px);
+}
+/* focus lands on the group itself once its last tag is removed */
+.fux-tag-group:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 2px;
 }
 .fux-chip {
   display: inline-flex;
