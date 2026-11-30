@@ -94,6 +94,7 @@
     "dev": "npm --prefix studio run dev",
     "test:note-pages:browser": "npm run docs:build && node scripts/test-note-pages-browser.mjs",
     "test:surfaces:browser": "npm run docs:build && node scripts/test-surfaces-browser.mjs",
+    "test:app-shell:browser": "npm run docs:build && node scripts/test-app-shell-browser.mjs",
     "test:machine-presentation:browser": "npm run docs:build && node scripts/test-machine-presentation-browser.mjs"
   },
   "peerDependencies": {

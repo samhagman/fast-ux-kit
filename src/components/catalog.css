@@ -169,6 +169,102 @@
 .fux-split[data-align="stretch"] {
   align-items: stretch;
 }
+/* AppShell: a sidebar beside a header over the content, filling the parent's height. The shell is
+   a size container, and each rule that depends on "is the shell at least collapse-below wide?"
+   asks it with one clamp: (100cqi - collapse-below + 1px) * 9999 is hugely positive at or above
+   the threshold and hugely negative below it, so the clamp lands on one end or the other. Any CSS
+   length works as the threshold, no viewport query is involved, and the server markup is right
+   before any script runs. The script only reads the probe, to take the hidden sidebar out of the
+   page and to offer the drawer. */
+.fux-app-shell {
+  --fux-app-shell-sidebar: 15rem;
+  --fux-app-shell-collapse-below: 48rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  block-size: 100%;
+  min-block-size: 0;
+  container-type: inline-size;
+  background: var(--background);
+  color: var(--foreground);
+}
+.fux-app-shell-probe {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  block-size: 0;
+  inline-size: clamp(0px, calc((100cqi - var(--fux-app-shell-collapse-below) + 1px) * 9999), 1px);
+  visibility: hidden;
+  pointer-events: none;
+}
+.fux-app-shell-sidebar {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  box-sizing: border-box;
+  inline-size: clamp(
+    0px,
+    calc((100cqi - var(--fux-app-shell-collapse-below) + 1px) * 9999),
+    var(--fux-app-shell-sidebar)
+  );
+  min-block-size: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+}
+/* In the drawer the sidebar takes the drawer's width and the height left under the close bar. */
+.fux-app-shell-sidebar[data-drawer] {
+  flex: 1 1 auto;
+  inline-size: auto;
+}
+.fux-app-shell-drawer-bar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 0.5rem;
+}
+/* The rule between the sidebar and the rest goes with the sidebar. */
+.fux-app-shell-header,
+.fux-app-shell-main {
+  grid-column: 2;
+  min-inline-size: 0;
+  border-inline-start: 0 solid var(--border);
+  border-inline-start-width: clamp(
+    0px,
+    calc((100cqi - var(--fux-app-shell-collapse-below) + 1px) * 9999),
+    1px
+  );
+}
+.fux-app-shell-header {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 3rem;
+  padding-block: 0.5rem;
+  padding-inline: 1rem;
+  border-block-end: 1px solid var(--border);
+}
+.fux-app-shell-main {
+  grid-row: 2;
+  min-block-size: 0;
+  overflow: auto;
+}
+/* The menu button's slot is the reverse: no room at or above the threshold, and no gap after it. */
+.fux-app-shell-menu {
+  display: inline-flex;
+  flex: none;
+  max-inline-size: clamp(0px, calc((var(--fux-app-shell-collapse-below) - 100cqi) * 9999), 2.5rem);
+  margin-inline: -0.375rem
+    clamp(-0.5rem, calc((var(--fux-app-shell-collapse-below) - 100cqi) * 9999), 0px);
+  overflow: clip;
+}
+.fux-app-shell-menu[hidden] {
+  display: none;
+}
+/* Measured and collapsed: nothing clips the button's focus ring. */
+.fux-app-shell[data-collapsed="true"] .fux-app-shell-menu {
+  overflow: visible;
+}
 .fux-panel {
   padding: 1rem;
   border: 1px solid var(--border);
