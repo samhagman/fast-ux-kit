@@ -9,7 +9,12 @@ import {
   SquareStack,
   StickyNote,
 } from "lucide-react";
-import type { MachineGraph, MachineNode, MachinePresentation } from "../core/index.js";
+import {
+  machineTransitionEvent,
+  type MachineGraph,
+  type MachineNode,
+  type MachinePresentation,
+} from "../core/index.js";
 import { cn } from "../lib/utils.js";
 import { simStateOf, type SimState } from "../machine-shared/machine-sim.js";
 import { focusNextFrame } from "../machine-shared/machine-focus.js";
@@ -43,7 +48,7 @@ export function startsHere(graph: MachineGraph, node: MachineNode) {
   const initial = graph.nodes.find((n) => n.id === graph.initialId);
   if (initial?.kind !== "initial") return node.id === graph.initialId;
   return graph.transitions.some(
-    (t) => t.sourceId === initial.id && !t.event && t.targetId === node.id,
+    (t) => t.sourceId === initial.id && !machineTransitionEvent(t) && t.targetId === node.id,
   );
 }
 
@@ -562,8 +567,9 @@ export function InitialNode({ data, selected }: NodeProps<FlowNode>) {
 /* ─────────────────────── A state on one line (inspector list, peek bar) ─────────────────────── */
 
 /**
- * The mark before a state's name on a one-line row: a final state's ring, as on its box, or a dot
- * that turns signal while the state is live. `className` sizes the dot.
+ * The mark before a state's name on a one-line row, as on its box: a final state's ring, a
+ * submachine's stacked squares, or a dot. Each turns signal while the state is live. `className`
+ * sizes the dot.
  */
 export function StateMark({
   node,
@@ -574,8 +580,9 @@ export function StateMark({
   readonly live: boolean;
   readonly className: string;
 }) {
-  return node.kind === "final" ? (
-    <CircleDot
+  const Icon = node.kind === "final" ? CircleDot : node.kind === "submachine" ? SquareStack : null;
+  return Icon ? (
+    <Icon
       aria-hidden
       className={cn("size-3 shrink-0", live ? "text-signal" : "text-muted-foreground")}
     />
@@ -590,7 +597,8 @@ export function StateMark({
 /**
  * What a state shows beside its name on a one-line row, by the canvas's rule (`shownKind`): the
  * host's label wins; else the state's metadata kind (icon and word, the compact shared form) and
- * PARALLEL or REGION. A plain, final, compound or submachine state shows nothing.
+ * PARALLEL or REGION. A plain, final, compound or submachine state shows nothing: `StateMark`
+ * draws a final state's ring and a submachine's icon.
  */
 export function KindBeside({
   graph,

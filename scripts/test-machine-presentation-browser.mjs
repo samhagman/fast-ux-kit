@@ -8,6 +8,8 @@
 // "FINAL"; a state with metadata draws its kind's icon, name and summary in Machine Tree's tint.
 // The inspector's state list and the phone's peek bar follow the same rule, and no compound box
 // draws "COMPOUND". A state an inspection observes draws the observation's status beside its name.
+// Two graphs (or two trees) on one page repeat no element id, and each graph's arrows end in its own
+// arrowheads.
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -609,7 +611,7 @@ try {
         );
         check(
           `${at}: accessible names still say what each node is`,
-          review?.label === "Human review, state, Ask: the on-call lead approves, 1 outgoing" &&
+          review?.label === "Human review, state, Ask: the on-call lead approves, 2 outgoing" &&
             /^Classifying, state, Agent: a mock agent rates the report, /.test(
               triage?.label ?? "",
             ) &&
@@ -849,6 +851,152 @@ try {
       await page.screenshot({ path: resolve(artifacts, "peek-bar-375-light.png") });
     await page.close();
   }
+  /*
+   * A timed transition, on the incident example (Human review → Investigating, `after: "30m"`):
+   * its arrow is dashed, its chip draws the timer icon before "after 30m", both carry
+   * data-timed="30m", and its name says "after 30 minutes". Full view at 1280 and 375, light and
+   * dark; the chromeless description says it too; the inspector shows the delay in its After field.
+   */
+  for (const scheme of ["light", "dark"])
+    for (const width of [1280, 375]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        colorScheme: scheme,
+        reducedMotion: "reduce",
+      });
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+      const at = `timed transition, ${width}px ${scheme}`;
+      const view = '[data-slot="machine-graph"]:not([data-chrome])';
+      await page.goto(`${base}?machine=incident#/machine-graph`);
+      await page.locator(`${view} .react-flow__node[data-id="incident-review"]`).waitFor();
+      await settled(page, `${view} .react-flow__viewport`);
+      const timed = await page.evaluate((v) => {
+        const root = document.querySelector(v);
+        const edge = root.querySelector('.react-flow__edge[data-id="incident-unanswered"]');
+        const path = edge?.querySelector("path[data-timed]");
+        const chip = root.querySelector('[data-mv-chip="incident-unanswered"]');
+        const plain = root.querySelector('.react-flow__edge[data-id="incident-approved"]');
+        const icon = chip?.querySelector("svg");
+        return {
+          edge: edge?.getAttribute("data-timed") ?? null,
+          name: edge?.getAttribute("aria-label") ?? null,
+          dash: path ? getComputedStyle(path).strokeDasharray : null,
+          chip: chip?.getAttribute("data-timed") ?? null,
+          chipText: chip?.innerText.replace(/\s+/g, " ").trim() ?? null,
+          chipName: chip?.getAttribute("aria-label") ?? null,
+          clock: !!icon?.classList.contains("lucide-clock"),
+          iconFirst: !!icon && chip.firstElementChild === icon,
+          plainTimed: plain?.hasAttribute("data-timed") ?? null,
+          plainDashed: plain
+            ? [...plain.querySelectorAll("path")].some(
+                (p) => getComputedStyle(p).strokeDasharray !== "none",
+              )
+            : null,
+        };
+      }, view);
+      check(
+        `${at}: the edge and its chip carry data-timed="30m"; no other edge does`,
+        timed.edge === "30m" && timed.chip === "30m" && timed.plainTimed === false,
+        timed,
+      );
+      check(
+        `${at}: the arrow is dashed; an event arrow is not`,
+        /^7(px)?,? 3(px)?$/.test(timed.dash ?? "") && timed.plainDashed === false,
+        timed,
+      );
+      check(
+        `${at}: the chip draws the timer icon, then "after 30m"`,
+        timed.clock && timed.iconFirst && timed.chipText === "after 30m",
+        timed,
+      );
+      check(
+        `${at}: the edge and the chip say "after 30 minutes"`,
+        timed.name === "after 30 minutes: Human review to Investigating" &&
+          timed.chipName === "Select transition after 30 minutes",
+        timed,
+      );
+      await page
+        .locator(view)
+        .screenshot({ path: resolve(artifacts, `timed-${width}-${scheme}.png`) });
+      if (width === 1280 && scheme === "light") {
+        // Selecting the chip opens it in the inspector: the delay in its own After field.
+        await page.locator(`${view} [data-mv-chip="incident-unanswered"]`).dispatchEvent("click");
+        const inspector = `${view} [data-slot=machine-inspector]`;
+        const after = page.locator(inspector).getByLabel("After", { exact: true });
+        await after.waitFor();
+        const fields = {
+          after: await after.inputValue(),
+          event: await page.locator(inspector).getByLabel("Event", { exact: true }).inputValue(),
+          placeholder: await page
+            .locator(inspector)
+            .getByLabel("Event", { exact: true })
+            .getAttribute("placeholder"),
+        };
+        check(
+          "timed transition, inspector: After shows 30m; Event is empty and says it fires on after 30m",
+          fields.after === "30m" && fields.event === "" && fields.placeholder === "after 30m",
+          fields,
+        );
+        await page
+          .locator(inspector)
+          .screenshot({ path: resolve(artifacts, "timed-inspector-1280-light.png") });
+      }
+      await page.close();
+    }
+  {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    const view = '[data-slot="machine-graph"][data-chrome="none"]';
+    await page.goto(`${base}?machine=incident&chrome=none#/machine-graph`);
+    await page.locator(`${view} .react-flow__node[data-id="incident-review"]`).waitFor();
+    const description = await page.evaluate((v) => {
+      const root = document.querySelector(v);
+      return document.getElementById(root.getAttribute("aria-describedby"))?.textContent ?? "";
+    }, view);
+    check(
+      'timed transition, chrome=none: the description says "after 30 minutes from Human review to Investigating"',
+      description.includes("after 30 minutes from Human review to Investigating") &&
+        !/\balways from Human review\b/.test(description),
+      description,
+    );
+    await page.close();
+  }
+  // Machine Tree reads the same field: the trial's "after 14d" route draws the same timer icon.
+  {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`${base}?machine=trial#/machine-tree`);
+    const tree = '[data-slot="machine-tree"]:not([data-chrome])';
+    await page.locator(`${tree} [data-timed]`).first().waitFor();
+    const route = await page.evaluate((t) => {
+      const pill = document.querySelector(`${t} [data-timed]`);
+      const item = pill?.closest("[data-mt-item]");
+      return {
+        timed: pill?.getAttribute("data-timed"),
+        text: pill?.innerText.replace(/\s+/g, " ").trim(),
+        clock: !!pill?.querySelector("svg.lucide-clock"),
+        name: item?.getAttribute("aria-label") ?? "",
+      };
+    }, tree);
+    check(
+      'timed route, tree: the timer icon, "after 14d", and "after 14 days" to a screen reader',
+      route.timed === "14d" &&
+        route.text === "after 14d" &&
+        route.clock &&
+        route.name.startsWith("after 14 days, to Expired"),
+      route,
+    );
+    await page.locator(tree).screenshot({ path: resolve(artifacts, "timed-tree-1280-light.png") });
+    await page.close();
+  }
+
   // The support example: a compound box draws no COMPOUND.
   {
     const page = await browser.newPage({
@@ -866,7 +1014,77 @@ try {
     check("node kinds, support: the compound box draws only its name", header === "Open case", {
       header,
     });
+    // The submachine: its box's stacked-squares icon also marks its row in the state list, and the
+    // box and the row both say "submachine" to a screen reader.
+    const icon = "svg.lucide-square-stack";
+    const sub = await page
+      .locator(`${view} .react-flow__node[data-id="support-specialist"]`)
+      .evaluate(
+        (node, icon) => ({
+          icon: !!node.querySelector(icon),
+          label: node.getAttribute("aria-label"),
+        }),
+        icon,
+      );
+    const subRow = await page
+      .locator(`${view} [data-slot=machine-inspector] ul > li > button`)
+      .filter({ hasText: "Specialist process" })
+      .evaluate(
+        (row, icon) => ({
+          icon: !!row.querySelector(icon),
+          dot: !!row.querySelector("span.rounded-full"),
+          // Drawn words, without the screen-reader words.
+          shown: [...row.children]
+            .filter((child) => !child.classList.contains("sr-only"))
+            .map((child) => child.innerText)
+            .join(" ")
+            .replace(/\s+/g, " ")
+            .trim(),
+          heard: row.textContent.replace(/\s+/g, " ").trim(),
+        }),
+        icon,
+      );
+    check(
+      "node kinds, support: the submachine's row shows its box's icon, not a dot",
+      sub.icon && subRow.icon && !subRow.dot && subRow.shown === "Specialist process",
+      { sub, subRow },
+    );
+    check(
+      'node kinds, support: the submachine\'s box and row both say "submachine state"',
+      /^Specialist process, submachine state, /.test(sub.label ?? "") &&
+        /Specialist process, submachine state$/.test(subRow.heard),
+      { sub, subRow },
+    );
     await page.locator(view).screenshot({ path: resolve(artifacts, "kinds-support-full.png") });
+    await page.close();
+  }
+  // The support example on a phone: the peek bar shows the submachine's icon and says "submachine".
+  {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 812 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    const view = '[data-slot="machine-graph"]:not([data-chrome])';
+    await page.goto(`${base}?machine=support&readonly=1#/machine-graph`);
+    const node = `${view} .react-flow__node[data-id="support-specialist"]`;
+    await page.locator(node).waitFor();
+    await settled(page, `${view} .react-flow__viewport`);
+    await page.locator(node).dispatchEvent("click");
+    await page.waitForTimeout(300);
+    const bar = await page.locator(`${view} [data-slot=machine-peek]`).evaluate((button) => ({
+      shown: button.innerText.replace(/\s+/g, " ").trim(),
+      label: button.getAttribute("aria-label"),
+      icon: !!button.querySelector("svg.lucide-square-stack"),
+    }));
+    check(
+      'peek bar, support-specialist: draws its icon and name and is named "Specialist process, submachine state, open inspector"',
+      bar.icon &&
+        bar.shown === "Specialist process" &&
+        bar.label === "Specialist process, submachine state, open inspector",
+      bar,
+    );
+    await page.screenshot({ path: resolve(artifacts, "peek-bar-submachine-375-light.png") });
     await page.close();
   }
   // The launch example: a parallel container keeps its PARALLEL tag, its final states draw no word.
@@ -902,6 +1120,99 @@ try {
     await page.locator(view).screenshot({ path: resolve(artifacts, "kinds-launch-full.png") });
     await page.close();
   }
+
+  // Two canvases on one page (`?pair`): no element id repeats anywhere on the page, and each view's
+  // references (arrowheads, dot grid, descriptions) resolve inside that same view. Each graph still
+  // draws its arrows, each ending in its own arrowhead.
+  for (const [route, slot] of [
+    ["machine-graph", "machine-graph"],
+    ["machine-tree", "machine-tree"],
+  ])
+    for (const scheme of ["light", "dark"])
+      for (const width of [1280, 375]) {
+        const page = await browser.newPage({
+          viewport: { width, height: 900 },
+          colorScheme: scheme,
+          reducedMotion: "reduce",
+        });
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+        const at = `${route} ${width}px ${scheme}`;
+        await page.goto(`${base}?pair#/${route}`);
+        const views = `[data-slot="${slot}"]`;
+        await page.waitForFunction((v) => document.querySelectorAll(v).length === 2, views);
+        if (slot === "machine-graph") {
+          await page.waitForFunction(
+            (v) =>
+              [...document.querySelectorAll(v)].every((view) =>
+                view.querySelector(".react-flow__edge path[marker-end]"),
+              ),
+            views,
+          );
+          await settled(page, `${views} .react-flow__viewport`);
+        } else await page.locator(`${views} [role=tree]`).first().waitFor();
+        const audit = await page.evaluate((v) => {
+          const counts = new Map();
+          for (const element of document.querySelectorAll("[id]"))
+            counts.set(element.id, (counts.get(element.id) ?? 0) + 1);
+          const repeated = [...counts].filter(([, n]) => n > 1).map(([id, n]) => `${id}×${n}`);
+          const idrefs = ["aria-describedby", "aria-labelledby", "aria-controls"];
+          const urls = ["marker-start", "marker-end", "fill", "stroke", "mask", "clip-path"];
+          const views = [...document.querySelectorAll(v)].map((view) => {
+            const stray = [];
+            const own = (id) => {
+              const target = document.getElementById(id);
+              return !!target && view.contains(target);
+            };
+            for (const element of [view, ...view.querySelectorAll("*")]) {
+              for (const name of idrefs)
+                for (const id of (element.getAttribute(name) ?? "").split(/\s+/).filter(Boolean))
+                  if (!own(id)) stray.push(`${name}=${id}`);
+              for (const name of urls) {
+                const match = /url\(['"]?#([^'")]+)['"]?\)/.exec(element.getAttribute(name) ?? "");
+                if (match && !own(match[1])) stray.push(`${name}=${match[1]}`);
+              }
+            }
+            // Drawn arrows: each visible edge path ends in a marker of this view that has a head.
+            const arrows = [...view.querySelectorAll(".react-flow__edge path[marker-end]")].filter(
+              (path) =>
+                path.getBoundingClientRect().width + path.getBoundingClientRect().height > 0,
+            );
+            const headless = arrows.filter((path) => {
+              const id = /url\(['"]?#([^'")]+)/.exec(path.getAttribute("marker-end"))?.[1];
+              const marker = id && document.getElementById(id);
+              return !(marker && view.contains(marker) && marker.querySelector("path[d]"));
+            }).length;
+            const markers = [...view.querySelectorAll("marker[id]")].map((m) => m.id);
+            return { stray, arrows: arrows.length, headless, markers };
+          });
+          return { ids: counts.size, repeated, views };
+        }, views);
+        check(`two canvases, ${at}: no id repeats on the page`, audit.repeated.length === 0, {
+          ids: audit.ids,
+          repeated: audit.repeated,
+        });
+        check(
+          `two canvases, ${at}: each view's references resolve inside that view`,
+          audit.views.every((view) => view.stray.length === 0),
+          audit.views.map((view) => view.stray),
+        );
+        if (slot === "machine-graph") {
+          check(
+            `two canvases, ${at}: both draw arrows, each ending in its own arrowhead`,
+            audit.views.every((view) => view.arrows > 0 && view.headless === 0),
+            audit.views.map(({ arrows, headless }) => ({ arrows, headless })),
+          );
+          const [a, b] = audit.views.map((view) => view.markers);
+          check(
+            `two canvases, ${at}: the two views' arrowheads are different elements`,
+            a.length > 0 && b.length > 0 && !a.some((id) => b.includes(id)),
+            { a, b },
+          );
+        }
+        await page.screenshot({ path: resolve(artifacts, `pair-${route}-${width}-${scheme}.png`) });
+        await page.close();
+      }
 
   // Control: the full view does capture the wheel (it zooms), so the checks above are not vacuous.
   const page = await browser.newPage({

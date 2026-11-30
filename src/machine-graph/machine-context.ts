@@ -304,7 +304,8 @@ export const kindTag = (graph: MachineGraph, node: MachineNode) =>
  * The word a state shows beside its name, where its shape does not already say it: the host's
  * `presentation` kind label, else "parallel" (its regions run at once) or "region" (a parallel's
  * borderless part). A plain, final, compound or submachine state shows none: the box, its ring,
- * its enclosure or its Open control says it. Canvas, inspector list and peek bar share it.
+ * its enclosure or its stacked-squares icon and Open control says it. Canvas, inspector list and
+ * peek bar share it.
  */
 export const shownKind = (
   graph: MachineGraph,

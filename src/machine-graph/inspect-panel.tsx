@@ -1,6 +1,12 @@
 import { useMediaQuery } from "../hooks/use-media-query.js";
 import { ArrowRight, ExternalLink, Plus, Trash2 } from "lucide-react";
-import type { MachineNode } from "../core/index.js";
+import {
+  isTimedMachineTransition,
+  machineTransitionEvent,
+  machineTransitionTrigger,
+  type MachineNode,
+} from "../core/index.js";
+import { MachineTimerIcon } from "../machine-shared/machine-meta.js";
 import { cn } from "../lib/utils.js";
 import { Button } from "../components/ui/button.js";
 import { Kbd } from "../components/ui/kbd.js";
@@ -32,7 +38,7 @@ import {
   isWithin,
   split,
 } from "./inspector-fields.js";
-import { transitionLabel } from "./layout.js";
+import { spokenTransitionLabel } from "./layout.js";
 import { KEY } from "../machine-shared/machine-copy.js";
 
 /** Inspect tab: the selected state or transition, else the machine overview. */
@@ -49,7 +55,7 @@ function InitialStateField({ disabled }: { readonly disabled: boolean }) {
   const initial = mv.graph.nodes.find((n) => n.id === mv.graph.initialId);
   const viaPseudo =
     initial?.kind === "initial"
-      ? mv.graph.transitions.find((t) => t.sourceId === initial.id && !t.event)
+      ? mv.graph.transitions.find((t) => t.sourceId === initial.id && !machineTransitionEvent(t))
       : undefined;
   return (
     <Field label="Initial state" hint={viaPseudo ? "Through the initial marker." : undefined}>
@@ -341,11 +347,14 @@ export function InspectPanel() {
                   <button
                     type="button"
                     onClick={() => mv.setSelection({ type: "transition", id: t.id })}
-                    aria-label={`${transitionLabel(t)}, ${dir === "out" ? "to" : "from"} ${label(dir === "out" ? t.targetId : t.sourceId)}`}
+                    aria-label={`${spokenTransitionLabel(t)}, ${dir === "out" ? "to" : "from"} ${label(dir === "out" ? t.targetId : t.sourceId)}`}
                     className="flex h-8 w-full items-center gap-2 px-2.5 text-start transition-colors hover:bg-muted/60 coarse:h-11"
                   >
-                    <span className="font-mono text-[10.5px] font-semibold">
-                      {t.event || "always"}
+                    <span className="flex items-center gap-1 font-mono text-[10.5px] font-semibold">
+                      {isTimedMachineTransition(t) && (
+                        <MachineTimerIcon aria-hidden className="size-2.5 shrink-0" />
+                      )}
+                      {machineTransitionTrigger(t) || "always"}
                     </span>
                     {t.guard && (
                       <span className="font-mono text-[10px] text-muted-foreground">
@@ -428,19 +437,36 @@ export function InspectPanel() {
               {label(t.targetId)}
             </button>
           </div>
-          <Field label="Event">
-            {(id) => (
-              <CommitInput
-                id={id}
-                mono
-                value={t.event ?? ""}
-                placeholder="always (eventless)"
-                onCommit={(event) => update({ event: event.trim() || undefined })}
-                readOnly={disabled}
-                focusKey={mv.focusRequest?.field === "event" ? mv.focusRequest.nonce : undefined}
-              />
-            )}
-          </Field>
+          {/* A delay beside the event: with no event, "after 24h" is what fires it. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+            <Field label="Event">
+              {(id) => (
+                <CommitInput
+                  id={id}
+                  mono
+                  value={t.event ?? ""}
+                  placeholder={
+                    isTimedMachineTransition(t) ? machineTransitionEvent(t) : "always (eventless)"
+                  }
+                  onCommit={(event) => update({ event: event.trim() || undefined })}
+                  readOnly={disabled}
+                  focusKey={mv.focusRequest?.field === "event" ? mv.focusRequest.nonce : undefined}
+                />
+              )}
+            </Field>
+            <Field label="After">
+              {(id) => (
+                <CommitInput
+                  id={id}
+                  mono
+                  value={t.after ?? ""}
+                  placeholder="no delay"
+                  onCommit={(after) => update({ after: after.trim() || undefined })}
+                  readOnly={disabled}
+                />
+              )}
+            </Field>
+          </div>
           <Field label="Guard">
             {(id) => (
               <CommitInput
@@ -565,7 +591,7 @@ export function InspectPanel() {
                 className="flex h-7 w-full items-center gap-2 px-2.5 text-start transition-colors hover:bg-muted/60 coarse:h-11"
                 style={{ paddingInlineStart: 10 + depth(mv.graph.nodes, n) * 12 }}
               >
-                {/* One 12px slot, so a final state's ring and a dot keep the names aligned. */}
+                {/* One 12px slot, so a ring, a submachine's icon and a dot keep the names aligned. */}
                 <span className="grid size-3 shrink-0 place-items-center">
                   <StateMark node={n} live={mv.activeSet.has(n.id)} className="size-1.5" />
                 </span>

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { ArrowRight, Ban, Braces, ChevronRight, Play } from "lucide-react";
+import { machineTransitionEvent } from "../core/index.js";
 import { cn } from "../lib/utils.js";
 import { Button } from "../components/ui/button.js";
 import { Textarea } from "../components/ui/textarea.js";
@@ -52,7 +53,7 @@ export function EventChoices({
   // The typed payload, judged the same way the known inputs are.
   const invalid = !mv.sim.payload.ok;
   const typedTakes = mv.graph.transitions.filter(
-    (t) => t.event === event && mv.candidates.enabled.has(t.id),
+    (t) => machineTransitionEvent(t) === event && mv.candidates.enabled.has(t.id),
   );
   const typedTargets = typedTakes.length ? targetsOf(typedTakes.map((t) => t.id)) : null;
 

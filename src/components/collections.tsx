@@ -1126,6 +1126,12 @@ export interface TreeNode extends CollectionOption {
   badgeTone?: BadgeTone;
 }
 
+/** What a tree tells `renderLabel` about the row it draws. */
+export interface TreeLabelState {
+  /** The row is selected (`aria-selected="true"`). */
+  selected: boolean;
+}
+
 export interface TreeProps extends SelectionProps {
   label: string;
   items: readonly TreeNode[];
@@ -1133,7 +1139,8 @@ export interface TreeProps extends SelectionProps {
   defaultExpandedIds?: readonly string[];
   onExpandedChange?: (ids: readonly string[]) => void;
   onAction?: (id: string) => void;
-  renderLabel?: (node: TreeNode) => React.ReactNode;
+  /** Draws a row's label. `state.selected` says whether the row is selected. */
+  renderLabel?: (node: TreeNode, state: TreeLabelState) => React.ReactNode;
   /** Shows a folder or document icon before each label unless the node brings its own. */
   showIcons?: boolean;
   /** Where node badges sit. Defaults to "end"; a node's own `badgePlacement` wins. */
@@ -1326,7 +1333,8 @@ function TreeView({
             )}
             {placement === "start" && badge}
             <span className="fux-tree-label">
-              {renderLabel?.(row.node) ?? row.node.label}
+              {renderLabel?.(row.node, { selected: bindings["aria-selected"] === true }) ??
+                row.node.label}
               {!labelNamesBadge && <TreeBadgeName node={row.node} />}
             </span>
             {row.node.description && (
@@ -1364,10 +1372,13 @@ export function NavigationTree(props: TreeProps) {
     <TreeView
       {...props}
       labelNamesBadge
-      renderLabel={(node) =>
+      renderLabel={(node, { selected }) =>
         safeNavigationHref(node.href) && !node.disabled ? (
           <a
             href={safeNavigationHref(node.href)}
+            // The selected row is the page you're on, as NavigationMenu's `current` item says.
+            // Only one page can be current, so a multi-select tree marks none.
+            aria-current={selected && !props.multiple ? "page" : undefined}
             tabIndex={-1}
             onClick={() => props.onAction?.(node.id)}
           >

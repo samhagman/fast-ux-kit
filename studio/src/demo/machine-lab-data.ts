@@ -239,6 +239,14 @@ const incident: MachineDocument = {
           targetId: "incident-work",
           event: "APPROVE",
         },
+        // Timed: nobody answered in 30 minutes, so the investigation starts anyway. It fires on
+        // the event "after 30m", which the host sends when the time is up (Simulate offers it too).
+        {
+          id: "incident-unanswered",
+          sourceId: "incident-review",
+          targetId: "incident-work",
+          after: "30m",
+        },
         {
           id: "incident-lost",
           sourceId: "incident-work",
@@ -412,7 +420,7 @@ export const machineLabCases: readonly MachineLabCase[] = [
     id: "incident",
     label: "Incident triage",
     description:
-      "A bounded automatic start, confidence guard, human fallback and an unknown-outcome boundary.",
+      "A bounded automatic start, confidence guard, human fallback with a 30-minute timeout and an unknown-outcome boundary.",
     document: incident,
     options: {
       guards: {
@@ -459,7 +467,7 @@ export const machineLabCases: readonly MachineLabCase[] = [
     id: "support",
     label: "Nested handoff",
     description:
-      "Compound state navigation, a parent-owned transition and a separately browsable submachine.",
+      "Compound state navigation, a parent-owned transition and a separately browsable submachine. Its stacked-squares icon marks it on its box, in the state list and in the phone's peek bar.",
     document: support,
     options: {},
     scenarios: [

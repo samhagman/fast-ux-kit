@@ -9,6 +9,8 @@ import {
   explainMachineEvent,
   machineEventInputs,
   machineEventOptions,
+  machineTransitionEvent,
+  machineTransitionTrigger,
   previewMachineEvent,
   type MachineEventOption,
   type MachineEventPreview,
@@ -773,7 +775,8 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
   const candidates = React.useMemo(() => {
     const offered = new Set<string>();
     for (const id of sim.candidates.blocked) {
-      const event = graph.transitions.find((t) => t.id === id)?.event;
+      const t = graph.transitions.find((x) => x.id === id);
+      const event = t && machineTransitionEvent(t);
       if (event && eventOptions(event).some((option) => option.preview?.transitionIds.includes(id)))
         offered.add(id);
     }
@@ -986,10 +989,10 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
         onAccept: () => {
           setSelection(null);
           notify({
-            message: `Deleted ${t.event || "always"}: ${label(t.sourceId)} → ${label(t.targetId)}`,
+            message: `Deleted ${machineTransitionTrigger(t) || "always"}: ${label(t.sourceId)} → ${label(t.targetId)}`,
             undo: true,
           });
-          announce(`Deleted transition ${t.event || "always"}`);
+          announce(`Deleted transition ${machineTransitionTrigger(t) || "always"}`);
         },
       },
     );
@@ -1045,7 +1048,7 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
         const warnings = [
           ...newlyNested.map(
             (t) =>
-              `${t.event || "always"} now ${isAncestor(next, t.sourceId, t.targetId) ? "enters its own child" : "leaves to its own container"}`,
+              `${machineTransitionTrigger(t) || "always"} now ${isAncestor(next, t.sourceId, t.targetId) ? "enters its own child" : "leaves to its own container"}`,
           ),
           orphaned ? `${oldOwner?.label ?? graph.label} has no initial state` : "",
         ].filter(Boolean);
@@ -1260,7 +1263,10 @@ function describeCommands(list: readonly MachineCommand[], before: MachineDocume
   const machine =
     "machineId" in first ? before.machines.find((m) => m.id === first.machineId) : undefined;
   const name = (id: string) => machine?.nodes.find((n) => n.id === id)?.label ?? id;
-  const event = (id: string) => machine?.transitions.find((t) => t.id === id)?.event || "always";
+  const event = (id: string) => {
+    const t = machine?.transitions.find((x) => x.id === id);
+    return (t && machineTransitionTrigger(t)) || "always";
+  };
   switch (first.type) {
     case "add-node":
       return `add ${first.node.label}`;
@@ -1275,7 +1281,7 @@ function describeCommands(list: readonly MachineCommand[], before: MachineDocume
           : `auto layout`
         : `edit ${name(first.id)}`;
     case "add-transition":
-      return `add ${first.transition.event || "always"}`;
+      return `add ${machineTransitionTrigger(first.transition) || "always"}`;
     case "delete-transition":
       return `delete ${event(first.id)}`;
     case "update-transition":

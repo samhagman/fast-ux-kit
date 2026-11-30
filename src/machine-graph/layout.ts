@@ -1,10 +1,13 @@
 import { createMachineLayoutEngine, type MachineLayoutEngine } from "./layout-worker.js";
 import type { ElkExtendedEdge, ElkNode } from "elkjs/lib/elk-api";
-import type {
-  MachineDirection,
-  MachineGraph,
-  MachineNode,
-  MachineTransition,
+import {
+  isTimedMachineTransition,
+  machineTransitionTrigger,
+  spokenMachineTransitionTrigger,
+  type MachineDirection,
+  type MachineGraph,
+  type MachineNode,
+  type MachineTransition,
 } from "../core/index.js";
 import { isNestedTransition } from "../machine-shared/machine-issues.js";
 
@@ -56,12 +59,17 @@ export type ChipFit = "full" | "guard" | "event";
 /** Chip text for a fit (the canvas renders the same parts; "…" marks a hidden part). */
 export function chipText(t: MachineTransition, fit: ChipFit = "full"): string {
   const more = " …";
-  if (fit === "event") return `${t.event || "always"}${t.guard || t.actions?.length ? more : ""}`;
+  const trigger = machineTransitionTrigger(t) || "always";
+  if (fit === "event") return `${trigger}${t.guard || t.actions?.length ? more : ""}`;
   if (fit === "guard")
-    return `${[t.event || "always", t.guard ? `[${t.guard}]` : ""].filter(Boolean).join(" ")}${t.actions?.length ? more : ""}`;
+    return `${[trigger, t.guard ? `[${t.guard}]` : ""].filter(Boolean).join(" ")}${t.actions?.length ? more : ""}`;
   return transitionLabel(t);
 }
-export const chipWidth = (text: string) => Math.min(LABEL_MAX, text.length * MONO + 18);
+/** The timer icon a timed transition's chip draws before its delay, with its gap. */
+const TIMER_ICON = 14;
+/** A chip's width for its text; `timed` counts the timer icon drawn before the delay. */
+export const chipWidth = (text: string, timed = false) =>
+  Math.min(LABEL_MAX, text.length * MONO + 18 + (timed ? TIMER_ICON : 0));
 export interface MachineGraphLayout {
   readonly nodes: ReadonlyMap<string, LaidOutNode>;
   readonly edges: readonly LaidOutEdge[];
@@ -178,9 +186,17 @@ export function measureNode(
   return { width, height: Math.max(HEADER, measured ?? estimate) };
 }
 
+/** A chip's text: "EVENT [guard] / actions"; a timed one starts "after 24h", an automatic one "always". */
 export function transitionLabel(t: MachineTransition): string {
+  return labelWith(t, machineTransitionTrigger(t));
+}
+/** The chip's words for a screen reader: the same, with the delay in words ("after 24 hours"). */
+export function spokenTransitionLabel(t: MachineTransition): string {
+  return labelWith(t, spokenMachineTransitionTrigger(t));
+}
+function labelWith(t: MachineTransition, trigger: string): string {
   return [
-    t.event || "always",
+    trigger || "always",
     t.guard ? `[${t.guard}]` : "",
     t.actions?.length ? `/ ${t.actions.join(", ")}` : "",
   ]
@@ -313,7 +329,7 @@ export async function layoutMachine(
           {
             id: `${t.id}:label`,
             text,
-            width: Math.min(LABEL_MAX, text.length * MONO + 18),
+            width: chipWidth(text, isTimedMachineTransition(t)),
             height: 20,
           },
         ],
@@ -477,7 +493,7 @@ export async function layoutMachine(
       const t = byTransition.get(edge.id);
       for (const shorter of ["guard", "event"] as const) {
         if (best.cost === 0 || !t) break;
-        const width = chipWidth(chipText(t, shorter));
+        const width = chipWidth(chipText(t, shorter), isTimedMachineTransition(t));
         if (width >= label.width - 1) continue;
         const cx = label.x + label.width / 2;
         const tried = placeLabel(

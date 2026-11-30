@@ -1,5 +1,6 @@
 export * from "./types.js";
 export * from "./model.js";
+export * from "./timed.js";
 export * from "./commands.js";
 export * from "./layout.js";
 export * from "./runtime.js";

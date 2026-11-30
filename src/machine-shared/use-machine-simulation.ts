@@ -2,6 +2,7 @@ import * as React from "react";
 import {
   createMachineSnapshot,
   getEnabledMachineTransitions,
+  machineTransitionEvent,
   machineAncestors,
   sendMachineEvent,
   type MachineDocument,
@@ -276,11 +277,13 @@ export function useMachineSimulation(
     const blocked = new Set<string>();
     if (!snapshot || cursor !== null || snapshot.status !== "running") return { enabled, blocked };
     for (const transition of graph.transitions) {
-      if (!activeSet.has(transition.sourceId) || !transition.event) continue;
+      // A timed transition is sent like any event ("after 24h"); only an automatic one has none.
+      const type = machineTransitionEvent(transition);
+      if (!activeSet.has(transition.sourceId) || !type) continue;
       const fire = getEnabledMachineTransitions(
         document,
         snapshot,
-        event(transition.event),
+        event(type),
         runtimeRef.current,
       );
       (fire.some((t) => t.id === transition.id) ? enabled : blocked).add(transition.id);

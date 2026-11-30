@@ -14,6 +14,7 @@ import {
   Square,
   Zap,
 } from "lucide-react";
+import { machineTransitionEvent } from "../core/index.js";
 import { cn } from "../lib/utils.js";
 import { motionTokens } from "../lib/motion.js";
 import { Button } from "../components/ui/button.js";
@@ -64,9 +65,10 @@ export function RunPanel() {
   >();
   const labelOf = (id: string) => mv.graph.nodes.find((n) => n.id === id)?.label ?? id;
   for (const t of mv.graph.transitions) {
-    if (!t.event || (!mv.candidates.enabled.has(t.id) && !mv.candidates.blocked.has(t.id)))
-      continue;
-    const entry = events.get(t.event) ?? {
+    // A timed transition is listed by the event that fires it ("after 24h").
+    const type = machineTransitionEvent(t);
+    if (!type || (!mv.candidates.enabled.has(t.id) && !mv.candidates.blocked.has(t.id))) continue;
+    const entry = events.get(type) ?? {
       enabled: false,
       guarded: false,
       targets: [],
@@ -75,12 +77,13 @@ export function RunPanel() {
     entry.enabled ||= mv.candidates.enabled.has(t.id) || mv.candidates.offered.has(t.id);
     entry.guarded ||= !!t.guard;
     entry.targets.push(labelOf(t.targetId));
-    events.set(t.event, entry);
+    events.set(type, entry);
   }
   for (const [type, entry] of events) {
     const handlers = mv.graph.transitions.filter(
       (t) =>
-        t.event === type && (mv.candidates.enabled.has(t.id) || mv.candidates.blocked.has(t.id)),
+        machineTransitionEvent(t) === type &&
+        (mv.candidates.enabled.has(t.id) || mv.candidates.blocked.has(t.id)),
     );
     // With several targets each detail names its own ("[confident] → Auto-resolve").
     const several = new Set(entry.targets).size > 1;

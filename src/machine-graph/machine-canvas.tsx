@@ -29,13 +29,18 @@ import {
   Target,
   Trash2,
 } from "lucide-react";
-import type { MachineCommand, MachineNode } from "../core/index.js";
+import {
+  machineTransitionEvent,
+  machineTransitionTrigger,
+  type MachineCommand,
+  type MachineNode,
+} from "../core/index.js";
 import { useDirection } from "@base-ui/react/direction-provider";
 import { cn } from "../lib/utils.js";
 import { motionTokens } from "../lib/motion.js";
 import { Button } from "../components/ui/button.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.js";
-import { HEADER, transitionLabel } from "./layout.js";
+import { HEADER, spokenTransitionLabel } from "./layout.js";
 import { useMediaQuery } from "../hooks/use-media-query.js";
 import { KEY } from "../machine-shared/machine-copy.js";
 import { KIND_LABEL, subtreeOf, useCanvas, useMachineChrome } from "./machine-context.js";
@@ -56,6 +61,7 @@ import {
   type EdgeEnv,
   type FlowEdge,
   type TransitionData,
+  timedAttribute,
 } from "./machine-edges.js";
 import { ToolButton } from "./machine-toolbar.js";
 import {
@@ -142,7 +148,10 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
     return () => cancelAnimationFrame(timer);
   }, [mv.revealRequest, mv.machineId, layout, nodes.length, flow, dom]);
   // Per-instance ids: SVG markers and node descriptions never collide across two views on a page.
+  // React Flow's own ids (its descriptions, live region, dot-grid pattern, minimap title, handle
+  // ids) take `flowId`; without it every view on the page would use React Flow's default "1".
   const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const flowId = `mv-${uid}`;
   const describedBy = React.useCallback((help: NodeHelp) => `mv-${uid}-help-${help}`, [uid]);
 
   /** Fits the machine into the clear band (between palette, controls, peek bar or sheet). */
@@ -297,7 +306,9 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
       const transition = transitions.get(route.id);
       const source = kinds.get(route.sourceId);
       const target = kinds.get(route.targetId);
-      const fromInitial = source?.kind === "initial" && !transition?.event;
+      const fromInitial =
+        source?.kind === "initial" && !(transition && machineTransitionEvent(transition));
+      const timed = timedAttribute(transition);
       out.push({
         id: route.id,
         source: route.sourceId,
@@ -312,11 +323,17 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
         selectable: !route.synthetic,
         // The arrow out of an initial pseudo-state is part of the dot ("starts here" lives on its target).
         focusable: !route.synthetic && !fromInitial,
-        ...(route.synthetic || fromInitial ? { domAttributes: { "aria-hidden": true } } : {}),
+        ...(route.synthetic || fromInitial
+          ? { domAttributes: { "aria-hidden": true } }
+          : timed
+            ? // `data-timed` on the edge's <g> (React Flow types its DOM attributes as SVG ones).
+              { domAttributes: { "data-timed": timed } as FlowEdge["domAttributes"] }
+            : {}),
         selected: route.id === selectedEdge,
-        // The chip's own words (event [guard] / actions), then the route: one name for one transition.
+        // The chip's own words (event [guard] / actions, a delay in words), then the route: one
+        // name for one transition.
         ariaLabel: transition
-          ? `${transitionLabel(transition)}: ${source?.label ?? route.sourceId} to ${target?.label ?? route.targetId}`
+          ? `${spokenTransitionLabel(transition)}: ${source?.label ?? route.sourceId} to ${target?.label ?? route.targetId}`
           : undefined,
         zIndex: EDGE_Z,
       });
@@ -522,6 +539,7 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
     if (connection.source === t.sourceId && connection.target === t.targetId) return;
     const name = (id: string) => mv.graph.nodes.find((n) => n.id === id)?.label ?? id;
     const { source, target } = connection;
+    const trigger = machineTransitionTrigger(t) || "always";
     mv.run(
       {
         type: "update-transition",
@@ -530,14 +548,14 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
         patch: { sourceId: source, targetId: target },
       },
       {
-        label: `re-target ${t.event || "always"}`,
+        label: `re-target ${trigger}`,
         onAccept: () => {
           mv.setSelection({ type: "transition", id: t.id });
           mv.notify({
-            message: `${t.event || "always"} now goes ${name(source)} → ${name(target)}`,
+            message: `${trigger} now goes ${name(source)} → ${name(target)}`,
             undo: true,
           });
-          mv.announce(`Re-targeted ${t.event || "always"}: ${name(source)} to ${name(target)}`);
+          mv.announce(`Re-targeted ${trigger}: ${name(source)} to ${name(target)}`);
         },
       },
     );
@@ -588,6 +606,7 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
         </svg>
         <NodeDescriptions idFor={describedBy} />
         <ReactFlow<FlowNode, FlowEdge>
+          id={flowId}
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -600,19 +619,20 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
           onEdgeClick={(_, edge) => {
             const transition = edge.data?.transition;
             if (!transition) return;
+            const event = machineTransitionEvent(transition);
             if (
               mv.mode === "simulate" &&
-              transition.event &&
+              event &&
               (mv.candidates.enabled.has(transition.id) || mv.candidates.blocked.has(transition.id))
             ) {
               // The line itself was clicked: follow it. If it needs an input, use the known one
               // that takes this very transition.
               const input = mv.candidates.offered.has(transition.id)
                 ? mv
-                    .eventOptions(transition.event)
+                    .eventOptions(event)
                     .find((option) => option.preview?.transitionIds.includes(transition.id))
                 : undefined;
-              mv.sendEvent(transition.event, input && { payload: input.payload });
+              mv.sendEvent(event, input && { payload: input.payload });
             } else mv.setSelection({ type: "transition", id: edge.id });
           }}
           onNodeDoubleClick={(_, node) => {

@@ -61,6 +61,13 @@ its active states, with the observation's status beside their names
 with where the run is: "Now in Draft: running." The machine sits on the
 `--surface` colour with nothing drawn behind it.
 
+One page can hold as many views as it likes, in either chrome. Every element id a
+view renders is its own, made from React's `useId`: its arrowheads, its dot grid,
+its screen-reader descriptions and live region, and the ids React Flow gives its
+handles and minimap. No id repeats on the page, and each view's arrows end in its
+own arrowheads. Studio's Machine Graph page shows two at `?pair`; Machine Tree's
+page does the same.
+
 ### Sending an event
 
 A guard is an opaque host function, so the view cannot read which payload it
@@ -143,7 +150,9 @@ It is not a production orchestration engine, a transport, an authentication boun
 
 A version-1 `MachineDocument` contains a root machine ID and a list of `MachineGraph` values. Each graph contains uniquely identified nodes and transitions. Node kinds are `atomic`, `compound`, `parallel`, `initial`, `final`, `submachine`, and `note`. IDs for nodes and transitions are document-wide unique. Parent links create hierarchy; `initialId` chooses an immediate child. A submachine node references another graph by `machineId`. Notes can attach to a node with `attachedToId`; an annotation is not an executable state.
 
-Transitions name source and target nodes, an optional event, optional guard, and optional actions. An omitted or empty event is automatic. Guards and actions are names, **not executable expressions**. Descriptions, entry/exit action names and tags are display metadata unless resolved by trusted runtime options.
+Transitions name source and target nodes, an optional event, an optional delay (`after`), optional guard, and optional actions. An omitted or empty event, with no `after`, is automatic. Guards and actions are names, **not executable expressions**.
+
+`after` says a transition fires once its source state has been active that long: `"30s"`, `"15m"`, `"24h"`, `"14d"` or `"2w"` (units `ms`, `s`, `m`, `h`, `d`, `w`). A timed transition is never automatic. The kit keeps no clock: the event that fires it is its `event`, or `after <delay>` when it has none, and the host sends that event when the time is up. So `{ after: "24h" }` is fired by the event `after 24h`, exactly as a document that wrote `event: "after 24h"` always was, and the simulator offers it like any other event. With both, `{ event: "EXPIRED", after: "24h" }` is fired by `EXPIRED` and reads "EXPIRED after 24h". `machineTransitionEvent(t)` returns the event that fires a transition, `machineTransitionTrigger(t)` what its label says, and `spokenMachineTransitionTrigger(t)` the same in words ("after 24 hours"). `validateMachineDocument` reports an `after` that is not text as `invalid-transition-field`, and a delay it cannot read as an `unknown-delay` warning; such a delay is shown and said as written. Descriptions, entry/exit action names and tags are display metadata unless resolved by trusted runtime options.
 
 Validate untrusted data with `validateMachineDocument` or parse it with `parseMachineDocument`. Treat diagnostics as structured issues, not HTML. The format supports bounded graphs and hierarchy, not arbitrary object graphs. Importing JSON does not install callbacks, execute JavaScript, or establish permission to run a host operation.
 
@@ -192,15 +201,15 @@ Canvas nodes and transitions have labeled buttons. The expandable state list pro
 A box says what is not already plain from its shape. With `chrome="full"` and
 `chrome="none"` alike:
 
-| Node                         | Header tag                                 | Under the header                    |
-| ---------------------------- | ------------------------------------------ | ----------------------------------- |
-| A state                      | None: every box is a state                 | Its `meta`, when the host gives one |
-| A final state                | None: its double frame and ring say it     | Its `meta`, when the host gives one |
-| A submachine                 | Its **Open** control                       | Its `meta`, when the host gives one |
-| A parallel state             | `PARALLEL`: its regions run at once        | Nothing: the regions fill the box   |
-| A compound state             | None: its enclosure says it                | Nothing: the children fill the box  |
-| A region (inside a parallel) | `REGION`: it is drawn without a border     | Nothing: the children fill the box  |
-| Any state, with a host label | `presentation.nodes[id].kindLabel`, if set | As above                            |
+| Node                         | Header tag                                                     | Under the header                    |
+| ---------------------------- | -------------------------------------------------------------- | ----------------------------------- |
+| A state                      | None: every box is a state                                     | Its `meta`, when the host gives one |
+| A final state                | None: its double frame and ring say it                         | Its `meta`, when the host gives one |
+| A submachine                 | Its **Open** control; its stacked-squares icon before the name | Its `meta`, when the host gives one |
+| A parallel state             | `PARALLEL`: its regions run at once                            | Nothing: the regions fill the box   |
+| A compound state             | None: its enclosure says it                                    | Nothing: the children fill the box  |
+| A region (inside a parallel) | `REGION`: it is drawn without a border                         | Nothing: the children fill the box  |
+| Any state, with a host label | `presentation.nodes[id].kindLabel`, if set                     | As above                            |
 
 `meta` is the host's own description of what a state does: its `kind` ("Ask",
 "Agent"), an `icon` and a one-line `summary`. The box draws the icon and the kind
@@ -212,18 +221,40 @@ its accessible name.
 
 The same rule holds wherever the graph names a state on one line: the inspector's
 state list, the phone's peek bar, and the Initial state, Inside and Initial child
-pickers. A final state shows its ring before its name. A plain, final, compound or
-submachine state shows no word. In the list and the peek bar, a state with `meta`
-shows the compact form: the kind's icon and word, without the summary. The
-pickers' options are plain text and show no `meta`. `PARALLEL`
+pickers. In the list and the peek bar, the mark before a name is the box's: a final
+state shows its ring, a submachine its stacked-squares icon (the one its box draws),
+and any other state a dot. A plain, final, compound or submachine state shows no
+word. In the list and the peek bar, a state with `meta` shows the compact form:
+the kind's icon and word, without the summary. The pickers' options are plain
+text and show no `meta`. `PARALLEL`
 and `REGION` stay, and a host's `kindLabel` replaces all of these. The **Kind**
 field of a selected state still names its kind: there the word is the value.
 
 A node's accessible name keeps saying what it is, even where nothing is drawn:
 "Draft, state, 1 outgoing", "Released, final state, 0 outgoing", "Checks, parallel
-state, …". A host's `kindLabel` and the state's `meta` follow: "Human review,
-state, approval, Ask: the on-call lead approves, 1 outgoing". The state list's
-rows and the peek bar say the same words.
+state, …", "Specialist process, submachine state, …". A host's `kindLabel` and
+the state's `meta` follow: "Human review, state, approval, Ask: the on-call lead
+approves, 1 outgoing". The state list's rows and the peek bar say the same words.
+
+### What an arrow says
+
+An arrow's chip names what fires it, then its guard and actions: `EVENT [guard] / actions`.
+
+| Transition             | Arrow        | Chip                                     | Its name says                              |
+| ---------------------- | ------------ | ---------------------------------------- | ------------------------------------------ |
+| With an event          | Solid        | `SUBMIT`                                 | "SUBMIT: Draft to Review"                  |
+| Automatic (no event)   | Short dashes | `always`                                 | "always: Classifying to Review"            |
+| Timed (`after: "24h"`) | Long dashes  | The timer icon, then `after 24h`         | "after 24 hours: Owner answers to Expired" |
+| Timed, with an event   | Long dashes  | The timer icon, then `EXPIRED after 24h` | "EXPIRED after 24 hours: …"                |
+
+The timer icon is the one a state's `meta.icon: "timer"` draws, and Machine Tree draws
+it on a timed route too ([Timed routes](MACHINE_TREE_VIEW.md#timed-routes)). A timed
+transition's edge (`.react-flow__edge`), its path and its chip carry `data-timed` with the
+delay as written (`data-timed="24h"`), so a theme can style every timed transition
+(`[data-timed]`) or one delay. A state's transition list in the inspector, the phone's peek bar and the
+`chrome="none"` description use the same words: "after 24 hours from Owner answers to
+Expired". A selected transition shows its delay in the inspector's **After** field, beside
+**Event**.
 
 ### The observed state's word
 
@@ -273,7 +304,7 @@ Named guards are resolved from `runtimeOptions.guards`. Missing, throwing, or as
 
 ### Explicit exclusions
 
-There are no wall-clock timers, invoked services, automatically executed submachines, generated completion events, persistence guarantees or host side effects. A submachine is browsable topology and an opaque local state; model its outcome with an explicit event. Pending timer/effect/task data belongs to host inspection. History-state and choice-state runtime semantics are not part of the node-kind contract. There is no claim of complete compatibility with another statechart format or runtime.
+There are no wall-clock timers (a timed transition waits for its `after <delay>` event), invoked services, automatically executed submachines, generated completion events, persistence guarantees or host side effects. A submachine is browsable topology and an opaque local state; model its outcome with an explicit event. Pending timer/effect/task data belongs to host inspection. History-state and choice-state runtime semantics are not part of the node-kind contract. There is no claim of complete compatibility with another statechart format or runtime.
 
 The `trace` records active IDs, transitions, entry/exit sets and action names. It does not include every historical context value. Do not display the final context as though it belonged to an earlier trace step. Trace retention is bounded; absence from a retained trace does not prove an event never happened.
 

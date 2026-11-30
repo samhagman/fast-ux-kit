@@ -1184,6 +1184,24 @@ test("useMachineGraph: a start through an initial pseudo-state announces 'Simula
   await view.unmount();
 });
 
+test("useMachineGraph: a timed transition is never automatic; Simulate sends it as 'after 30m'", async () => {
+  const { useMachineGraph } = await load("/src/registry/machine-graph/use-machine-graph.ts");
+  const { machineLabCases } = await load("/src/demo/machine-lab-data.ts");
+  const incident = machineLabCases.find((c) => c.id === "incident");
+  const view = await mountHost((s) => useMachineGraph({ ...s, runtime: incident.options }), {
+    controlled: false,
+    initial: incident.document,
+  });
+  await act(async () => view.hook.start());
+  await act(async () => view.hook.sendEvent("CLASSIFIED", { payload: { confidence: 0.3 } }));
+  assert.deepEqual(view.hook.snapshot.activeIds, ["incident-review"], "waits in Human review");
+  assert.ok(view.hook.candidates.enabled.has("incident-unanswered"), "the timeout can be sent");
+  await act(async () => view.hook.sendEvent("after 30m"));
+  assert.deepEqual(view.hook.snapshot.activeIds, ["incident-work"]);
+  assert.match(view.hook.announcement, /^after 30m fired — now in Investigating/);
+  await view.unmount();
+});
+
 test("useMachineGraph: a direct start names the starting state, and a blocked guard reads like the tree ('DECIDE blocked — guard approved is false')", async () => {
   const { useMachineGraph } = await load("/src/registry/machine-graph/use-machine-graph.ts");
   const d = {

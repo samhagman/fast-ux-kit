@@ -1,4 +1,5 @@
 import type { MachineDocument, MachineInspectionFrame } from "./types.js";
+import { machineTransitionTrigger } from "./timed.js";
 
 export interface MachineSearchMatch {
   readonly machineId: string;
@@ -55,7 +56,7 @@ export function searchMachineDocument(
       if (
         includes([
           transition.id,
-          transition.event,
+          machineTransitionTrigger(transition),
           transition.description,
           transition.guard,
           ...(transition.actions ?? []),
@@ -65,7 +66,7 @@ export function searchMachineDocument(
           machineId: machine.id,
           elementId: transition.id,
           kind: "transition",
-          label: transition.event || transition.id,
+          label: machineTransitionTrigger(transition) || transition.id,
         });
         if (matches.length === maximum) return matches;
       }

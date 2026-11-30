@@ -110,6 +110,27 @@ as before, and only the five tones are styled, so a theme can key its own.
 />
 ```
 
+In a `NavigationTree` the selected row is the page you're on. Its row is
+selected (`aria-selected="true"`) and its link carries `aria-current="page"`,
+as a `NavigationMenu` item with `current: true` does, so a screen reader says
+which link is the current page. Set the page with `value` (or `defaultValue`);
+clicking a row moves it. A `multiple` tree marks no link, since only one page
+can be current, and a row without a link has nothing to mark. `renderLabel`
+receives `{ selected }` as its second argument for custom labels that need the
+same.
+
+```tsx
+<NavigationTree
+  label="Sections"
+  items={[
+    { id: "statechart", label: "Statechart style", href: "#statechart" },
+    { id: "color", label: "Colour", href: "#color" },
+  ]}
+  value={["statechart"]}
+/>
+// <a href="#statechart" aria-current="page">Statechart style</a>
+```
+
 `JsonTreeView` draws any `value` as a read-only `Tree`, with the same selection
 and expansion props. Each object or array row shows its size, such as "3 keys";
 `showCounts={false}` renders no count at all, and the disclosure button names
