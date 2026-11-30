@@ -53,6 +53,22 @@ measured box is exposed as `--fux-indicator-x`, `--fux-indicator-y`,
 `SegmentGroup` moves its highlight the same way, lined up exactly with the chosen
 segment inside the group's padding, in both writing directions.
 
+Inside a `Form`, a `required` `Field`, `TextArea` or `NumberField` that is empty on
+submit stops the submit, shows an error under the control and takes focus. The
+control is marked invalid and described by the error, so a screen reader reads it
+with the label. The error is "Enter a machine name." for the label "Machine name"
+("an" before a vowel sound; a first word in capitals keeps them), or
+`requiredMessage` when given; an `error` passed in shows instead. `SearchField`
+and `PasswordInput` take `requiredMessage` too. Typing a value clears the error.
+
+```tsx
+<Form onFormSubmit={start}>
+  <Field label="Machine name" name="machine" required />
+  <Field label="Key" name="key" required requiredMessage="Enter a key, like APPROVAL-1." />
+  <Button type="submit">Start</Button>
+</Form>
+```
+
 `NumberField` uses numeric values and `min`, `max` and `step`. `RadioGroup` uses a
 single option ID. `CheckboxGroup` uses an array of option IDs. Options expose
 `id`, `label` and optional `disabled`.
