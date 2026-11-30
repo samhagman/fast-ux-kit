@@ -13,8 +13,9 @@ import type { MachineGraph, MachineNode } from "../core/index.js";
 import { cn } from "../lib/utils.js";
 import { simStateOf, type SimState } from "../machine-shared/machine-sim.js";
 import { focusNextFrame } from "../machine-shared/machine-focus.js";
+import { MachineMetaBrief, metaText } from "../machine-shared/machine-meta.js";
 import { HEADER, type MachineGraphLayout } from "./layout.js";
-import { KIND_LABEL, kindTag, useMachine, useDiagram } from "./machine-context.js";
+import { kindTag, useMachine, useDiagram } from "./machine-context.js";
 
 /* ───────────────────────────── Flow node model ───────────────────────────── */
 
@@ -57,6 +58,8 @@ export function nodeAriaLabel(graph: MachineGraph, node: MachineNode) {
   const parent = node.parentId ? graph.nodes.find((n) => n.id === node.parentId)?.label : undefined;
   return [
     `${node.label}, ${kind}`,
+    // What the host says the state does ("Ask: a release manager answers"), as Machine Tree says it.
+    node.meta && node.kind !== "note" ? metaText(node.meta) : "",
     node.kind !== "note" ? `${out} outgoing` : "",
     parent ? `in ${parent}` : "",
     startsHere(graph, node) ? "starts here" : "",
@@ -260,6 +263,7 @@ export function StateNode({ id, data, selected }: NodeProps<Node<StateData, "sta
   const final = node.kind === "final";
   const sub = node.kind === "submachine";
   const renaming = mv.renaming === id;
+  const kindLabel = mv.presentation?.nodes?.[id]?.kindLabel;
   const actions = [
     ...(node.entry ?? []).map((a) => ["entry", a] as const),
     ...(node.exit ?? []).map((a) => ["exit", a] as const),
@@ -340,12 +344,18 @@ export function StateNode({ id, data, selected }: NodeProps<Node<StateData, "sta
           >
             open <ExternalLink className="size-2.5" />
           </button>
-        ) : (
+        ) : kindLabel ? (
+          // Only a host's own word for the kind. "state" and "final" are not drawn: a box is a
+          // state, and a final state already shows its double frame and ring.
           <span className="shrink-0 font-mono text-[9.5px] tracking-wider text-[color:var(--sim-tag,var(--muted-foreground))] uppercase">
-            {mv.presentation?.nodes?.[id]?.kindLabel ?? KIND_LABEL[node.kind]}
+            {kindLabel}
           </span>
-        )}
+        ) : null}
       </div>
+      {node.meta && (
+        // What the state does, drawn as Machine Tree draws it; the inspector is for the rest.
+        <MachineMetaBrief meta={node.meta} className="border-t px-3 py-1.5" />
+      )}
       {!!mv.presentation?.nodes?.[id]?.activities?.length && (
         <ul className="flex flex-col gap-1 border-t border-hairline px-3 py-2 text-[11px] text-muted-foreground">
           {mv.presentation.nodes[id]!.activities!.slice(0, 4).map((a) => (

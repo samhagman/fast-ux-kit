@@ -185,6 +185,32 @@ Hide details expands the canvas without clearing selection or changing the machi
 
 Canvas nodes and transitions have labeled buttons. The expandable state list provides structural navigation without dragging. State positions, parents and transition endpoints can be changed through labeled inspector controls. Replay supports Arrow keys, Home, End and Escape; returning to latest restores the unchanged live snapshot and replay trigger focus.
 
+### What a box says
+
+A box says what is not already plain from its shape. With `chrome="full"` and
+`chrome="none"` alike:
+
+| Node                          | Header tag                                 | Under the header                    |
+| ----------------------------- | ------------------------------------------ | ----------------------------------- |
+| A state                       | None: every box is a state                 | Its `meta`, when the host gives one |
+| A final state                 | None: its double frame and ring say it     | Its `meta`, when the host gives one |
+| A submachine                  | Its **Open** control                       | Its `meta`, when the host gives one |
+| A parallel state              | `PARALLEL`: its regions run at once        | Nothing: the regions fill the box   |
+| A compound state, or a region | `COMPOUND` or `REGION`                     | Nothing: the children fill the box  |
+| Any state, with a host label  | `presentation.nodes[id].kindLabel`, if set | As above                            |
+
+`meta` is the host's own description of what a state does: its `kind` ("Ask",
+"Agent"), an `icon` and a one-line `summary`. The box draws the icon and the kind
+in the kind's tint, then the summary, exactly as Machine Tree does
+([State metadata](MACHINE_TREE_VIEW.md#state-metadata)); both views share the one
+component. The graph leaves `details` to Machine Tree's panel. A container's box
+has no room under its header, so a compound or parallel state's `meta` is only in
+its accessible name.
+
+A node's accessible name keeps saying what it is: "Draft, state, 1 outgoing",
+"Released, final state, 0 outgoing", "Checks, parallel state, …", and for a state
+with `meta`, "Human review, state, Ask: the on-call lead approves, 1 outgoing".
+
 ### Find across graphs
 
 The **Find** inspector panel searches state and transition IDs, display names/events, descriptions, tags and named actions/guards across every graph. The state list's existing search remains local to the current graph. Choose a result to open its graph, select the original element and focus it at a readable scale. Enter chooses the first result; Escape closes Find and restores its tab trigger. Finding never edits a document or dispatches an event. In Simulate mode, opening a different graph clears the current local simulation and replay, as ordinary graph navigation does; the Find panel warns before that action. Host observations are unchanged. The UI caps results at 50; refine a broad query. Observation payloads and context are not part of topology search.

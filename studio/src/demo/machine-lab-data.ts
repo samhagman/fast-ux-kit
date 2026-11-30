@@ -186,8 +186,29 @@ const incident: MachineDocument = {
       initialId: "incident-new",
       nodes: [
         { id: "incident-new", label: "New report", kind: "initial" },
-        { id: "incident-triage", label: "Classifying", kind: "atomic", tags: ["mock agent"] },
-        { id: "incident-review", label: "Human review", kind: "atomic", tags: ["approval"] },
+        // What two states do, as a host would say it: an agent run and a question for a person.
+        {
+          id: "incident-triage",
+          label: "Classifying",
+          kind: "atomic",
+          meta: {
+            kind: "Agent",
+            icon: "agent",
+            summary: "a mock agent rates the report",
+            details: [{ label: "returns", value: "confidence, 0 to 1" }],
+          },
+        },
+        {
+          id: "incident-review",
+          label: "Human review",
+          kind: "atomic",
+          meta: {
+            kind: "Ask",
+            icon: "person",
+            summary: "the on-call lead approves",
+            details: [{ label: "question", value: "Is this classification right?" }],
+          },
+        },
         { id: "incident-work", label: "Investigating", kind: "atomic" },
         {
           id: "incident-unknown",

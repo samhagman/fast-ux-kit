@@ -4,7 +4,8 @@
 // Flow attribution); it refits when the box resizes; the wheel and a drag stay the page's. The graph
 // is one named image with no tab stops. The tree is one named group whose only tab stops are its
 // fold buttons, and folding a container refits it, still whole and centred. The full graph shows no
-// React Flow credit either, at desktop or phone width.
+// React Flow credit either, at desktop or phone width. In both, a graph box draws no "STATE" or
+// "FINAL"; a state with metadata draws its kind's icon, name and summary in Machine Tree's tint.
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -488,6 +489,170 @@ try {
       }
       await page.close();
     }
+
+  /*
+   * What a graph box says about its kind, on the incident example (an agent run, a question for a
+   * person, plain states and a final state), full and chromeless, desktop and phone, light and dark.
+   * No box draws "STATE" or "FINAL"; a state with metadata draws its kind's icon, name and summary
+   * in the same tint Machine Tree uses for it; screen readers still hear what each node is.
+   */
+  const kindTint = {};
+  for (const scheme of ["light", "dark"]) {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      colorScheme: scheme,
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+    await page.goto(`${base}?machine=incident#/machine-tree`);
+    await page.locator('[data-slot="machine-tree"] [data-mt-meta="person"]').first().waitFor();
+    kindTint[scheme] = await page.evaluate(() =>
+      Object.fromEntries(
+        ["person", "agent"].map((icon) => [
+          icon,
+          getComputedStyle(
+            document.querySelector(`[data-slot="machine-tree"] [data-mt-meta="${icon}"] b`),
+          ).color,
+        ]),
+      ),
+    );
+    await page.close();
+  }
+  for (const chrome of ["full", "none"])
+    for (const scheme of ["light", "dark"])
+      for (const width of [1280, 375]) {
+        const page = await browser.newPage({
+          viewport: { width, height: 900 },
+          colorScheme: scheme,
+          reducedMotion: "reduce",
+        });
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+        const at = `node kinds, chrome=${chrome}, ${width}px ${scheme}`;
+        const view =
+          chrome === "none"
+            ? '[data-slot="machine-graph"][data-chrome="none"]'
+            : '[data-slot="machine-graph"]:not([data-chrome])';
+        await page.goto(
+          `${base}?machine=incident${chrome === "none" ? "&chrome=none" : ""}#/machine-graph`,
+        );
+        await page.locator(`${view} .react-flow__node[data-id="incident-review"]`).waitFor();
+        await settled(page, `${view} .react-flow__viewport`);
+        const boxes = await page.evaluate((v) => {
+          const root = document.querySelector(v);
+          return [...root.querySelectorAll(".react-flow__node")]
+            .filter((node) => node.getAttribute("aria-label"))
+            .map((node) => {
+              const brief = node.querySelector("[data-mt-meta]");
+              const kind = brief?.querySelector("b");
+              const outer = node.getBoundingClientRect();
+              const inner = brief?.getBoundingClientRect();
+              return {
+                id: node.dataset.id,
+                // innerText applies text-transform, so this is the words as drawn (ASK, not Ask).
+                text: node.innerText.replace(/\s+/g, " ").trim(),
+                label: node.getAttribute("aria-label"),
+                meta: brief?.dataset.mtMeta ?? null,
+                icon: !!brief?.querySelector("svg"),
+                tint: kind ? getComputedStyle(kind).color : null,
+                muted: brief
+                  ? getComputedStyle(brief).color
+                  : getComputedStyle(node.querySelector("span") ?? node).color,
+                inside:
+                  !inner ||
+                  (inner.left >= outer.left - 0.5 &&
+                    inner.right <= outer.right + 0.5 &&
+                    inner.bottom <= outer.bottom + 0.5),
+              };
+            });
+        }, view);
+        const byId = Object.fromEntries(boxes.map((box) => [box.id, box]));
+        const worded = boxes.filter((box) => /\b(STATE|FINAL)\b/.test(box.text));
+        check(`${at}: no box draws STATE or FINAL`, worded.length === 0, worded);
+        check(
+          `${at}: a plain state and a final state draw only their names`,
+          byId["incident-work"]?.text === "Investigating" &&
+            byId["incident-done"]?.text === "Resolved",
+          [byId["incident-work"]?.text, byId["incident-done"]?.text],
+        );
+        const review = byId["incident-review"];
+        const triage = byId["incident-triage"];
+        check(
+          `${at}: Human review draws its person icon, ASK and the summary`,
+          review?.meta === "person" &&
+            review.icon &&
+            /\bASK the on-call lead approves\b/.test(review.text),
+          review,
+        );
+        check(
+          `${at}: Classifying draws its agent icon, AGENT and the summary`,
+          triage?.meta === "agent" &&
+            triage.icon &&
+            /\bAGENT a mock agent rates the report\b/.test(triage.text),
+          triage,
+        );
+        check(
+          `${at}: ASK and AGENT take Machine Tree's tints, not the muted text colour`,
+          review?.tint === kindTint[scheme].person &&
+            triage?.tint === kindTint[scheme].agent &&
+            review.tint !== review.muted &&
+            triage.tint !== review.tint,
+          { review: review?.tint, triage: triage?.tint, tree: kindTint[scheme] },
+        );
+        check(
+          `${at}: the metadata line sits inside its box`,
+          boxes.every((box) => box.inside),
+          boxes.filter((box) => !box.inside),
+        );
+        check(
+          `${at}: accessible names still say what each node is`,
+          review?.label === "Human review, state, Ask: the on-call lead approves, 1 outgoing" &&
+            /^Classifying, state, Agent: a mock agent rates the report, /.test(
+              triage?.label ?? "",
+            ) &&
+            /^Resolved, final state, /.test(byId["incident-done"]?.label ?? "") &&
+            /^Investigating, state, /.test(byId["incident-work"]?.label ?? ""),
+          boxes.map((box) => box.label),
+        );
+        await page
+          .locator(view)
+          .screenshot({ path: resolve(artifacts, `kinds-${chrome}-${width}-${scheme}.png`) });
+        await page.close();
+      }
+  // The launch example: a parallel container keeps its PARALLEL tag, its final states draw no word.
+  {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`${base}?machine=launch#/machine-graph`);
+    const view = '[data-slot="machine-graph"]:not([data-chrome])';
+    await page.locator(`${view} .react-flow__node[data-id="launch-active"]`).waitFor();
+    await settled(page, `${view} .react-flow__viewport`);
+    const launch = await page.evaluate(
+      (v) =>
+        Object.fromEntries(
+          [...document.querySelector(v).querySelectorAll(".react-flow__node[aria-label]")].map(
+            (node) => [node.dataset.id, node.innerText.replace(/\s+/g, " ").trim()],
+          ),
+        ),
+      view,
+    );
+    check(
+      "node kinds, launch: the parallel container keeps PARALLEL",
+      /\bPARALLEL\b/.test(launch["launch-active"] ?? ""),
+      launch,
+    );
+    check(
+      "node kinds, launch: its final states draw only their names",
+      launch["launch-done"] === "Launched" && launch["launch-loaded"] === "Settings ready",
+      launch,
+    );
+    await page.locator(view).screenshot({ path: resolve(artifacts, "kinds-launch-full.png") });
+    await page.close();
+  }
 
   // Control: the full view does capture the wheel (it zooms), so the checks above are not vacuous.
   const page = await browser.newPage({

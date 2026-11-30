@@ -24,6 +24,7 @@
 @import "./machine-graph/machine-graph.css";
 @import "./machine-tree/machine-tree.css";
 @import "./machine-shared/machine-sim.css";
+@import "./machine-shared/machine-meta.css";
 @import "./react/editor.css";
 @import "./react/machine-tree-view.css";
 @import "./react/machine-view.css";
