@@ -206,6 +206,39 @@ table's own: `value` or `defaultValue` with `onValueChange`, controlled or not, 
 - The cells carry `fux-table-select` for theming. `Checkbox` shows the dash for
   `indeterminate` everywhere in the kit.
 
+`onRowAction(id, row)` opens a row: a click anywhere on the row, or Enter on the
+focused row, calls it with the row's `id` and the row itself. Use it for a list
+whose rows lead somewhere, in place of a link or an "Open" button in every row.
+
+```tsx
+<Table
+  label="Instances"
+  rows={instances}
+  columns={columns}
+  onRowAction={(id) => navigate(`/instances/${id}`)}
+/>
+```
+
+- The table becomes a grid with roving focus, as a selectable one is: one tab
+  stop into the table, and the arrow keys, Home, End and type-ahead move between
+  rows (Page Up and Page Down too when `virtualized`). Nothing in a row is an
+  extra tab stop. Without selection the rows carry no `aria-selected`.
+- A click on a control inside the row (a button, a link, an input, a label, the
+  selection checkbox, or an element with a button, link, checkbox, switch or
+  menu item role) stays the control's, and Enter on a focused control is the
+  control's too.
+- Disabled rows (`isRowDisabled`) do not act. Rows that act show a pointer.
+- With selection, the action and selection split like React Aria's
+  `selectionBehavior="toggle"` with `onRowAction`: Enter and a plain click act,
+  Space and the checkboxes (`selectionColumn`) select, and a click does not
+  change the selection. Without a checkbox column, Ctrl or ⌘ click adds or
+  removes a row and Shift click selects a range, as before; Ctrl or ⌘ A still
+  selects all. With single selection, the selection no longer follows focus: the
+  arrows only move, and Space selects the focused row.
+- Without `onRowAction` nothing changes: a click and Enter select.
+- It works with `virtualized`: Enter acts on a row reached by End or Page Down,
+  which is scrolled into view and focused first.
+
 `Tabs` accepts items containing an ID, label and content. `Menu` accepts action
 items and calls `onAction` with their IDs. `NavigationTree`, `NavigationMenu`,
 `Breadcrumbs` and `Toc` provide their respective navigation structures.
@@ -339,6 +372,31 @@ import { CircleAlertIcon } from "lucide-react";
   ```
 
 - `AlertActions` holds the next step: links, buttons or both, in reading order.
+- Any other child goes straight into the alert: a `Field` showing a secret, a
+  `CommandLine`, a line of text. It sits in the content column with the title,
+  description and actions, in source order, and takes the space before it that
+  `AlertActions` takes. Only the `icon` (or a bare `svg`) uses the icon column,
+  so there is no need to wrap such content in `AlertDescription`:
+
+  ```tsx
+  <Alert variant="warning" icon={<TriangleAlertIcon />}>
+    <AlertTitle>Save the signing secret now</AlertTitle>
+    <AlertDescription>It is shown this once. Put it in your secret store.</AlertDescription>
+    <Field
+      label="Signing secret"
+      readOnly
+      value={secret}
+      endAddon={<Clipboard value={secret} label="Copy secret" iconOnly />}
+    />
+    <CommandLine label="Set the secret" command={`export SIGNING_SECRET=${secret}`} />
+    <AlertActions>
+      <Button size="sm" onClick={done}>
+        I have saved it
+      </Button>
+    </AlertActions>
+  </Alert>
+  ```
+
 - Every color mixes theme tokens: the tone reads `--signal`, `--success`,
   `--warning` or `--destructive` through `--fux-alert-tone`, over `--card`,
   `--border`, `--card-foreground` and `--muted-foreground`. Restyle all alerts

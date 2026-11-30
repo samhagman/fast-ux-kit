@@ -33,9 +33,13 @@ export function alertTone(variant: AlertVariant = "info"): AlertTone {
  * consumer can set it (or the tokens it reads) to restyle an alert. The accent (icon and
  * leading edge) is the tone pulled toward the foreground, so it stays readable in light and
  * dark themes.
+ *
+ * Any child that is neither the icon (the `icon` slot or a bare `svg`) nor an Alert part (a
+ * field, a command line, a line of text) goes to the content column, in source order, and takes
+ * the space before it that `AlertActions` takes.
  */
 const alertVariants = cva(
-  "group/alert relative grid w-full grid-cols-[0_1fr] items-start gap-y-1 rounded-lg border-y border-e border-s-3 border-y-[color:var(--fux-alert-border)] border-e-[color:var(--fux-alert-border)] border-s-[color:var(--fux-alert-accent)] bg-[color-mix(in_oklab,var(--fux-alert-tone)_8%,var(--card))] px-4 py-3 text-start text-sm text-card-foreground [--fux-alert-accent:color-mix(in_oklab,var(--fux-alert-tone)_65%,var(--foreground))] [--fux-alert-border:color-mix(in_oklab,var(--fux-alert-tone)_30%,var(--border))] has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-3 has-[>[data-slot=alert-icon]]:grid-cols-[auto_1fr] has-[>[data-slot=alert-icon]]:gap-x-3 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:text-[color:var(--fux-alert-accent)]",
+  "group/alert relative grid w-full grid-cols-[0_1fr] items-start gap-y-1 rounded-lg border-y border-e border-s-3 border-y-[color:var(--fux-alert-border)] border-e-[color:var(--fux-alert-border)] border-s-[color:var(--fux-alert-accent)] bg-[color-mix(in_oklab,var(--fux-alert-tone)_8%,var(--card))] px-4 py-3 text-start text-sm text-card-foreground [--fux-alert-accent:color-mix(in_oklab,var(--fux-alert-tone)_65%,var(--foreground))] [--fux-alert-border:color-mix(in_oklab,var(--fux-alert-tone)_30%,var(--border))] has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-3 has-[>[data-slot=alert-icon]]:grid-cols-[auto_1fr] has-[>[data-slot=alert-icon]]:gap-x-3 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:text-[color:var(--fux-alert-accent)] [&>:not(svg,[data-slot^=alert-])]:col-start-2 [&>:not(svg,[data-slot^=alert-])]:mt-2",
   {
     variants: {
       variant: {
@@ -46,7 +50,7 @@ const alertVariants = cva(
       },
       size: {
         default: "",
-        page: "gap-y-2 rounded-xl px-6 py-6 has-[>svg]:grid-cols-[0_1fr] has-[>svg]:gap-x-0 [&>svg]:hidden",
+        page: "gap-y-2 rounded-xl px-6 py-6 has-[>svg]:grid-cols-[0_1fr] has-[>svg]:gap-x-0 [&>svg]:hidden [&>:not(svg,[data-slot^=alert-])]:mt-4",
       },
     },
     defaultVariants: { variant: "info", size: "default" },
