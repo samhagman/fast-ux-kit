@@ -11,7 +11,7 @@ import type {
 } from "../core/index.js";
 import type { SendResult } from "../machine-shared/use-machine-simulation.js";
 import type { FocusHandoff } from "../machine-shared/machine-focus.js";
-import type { MachineTreeFix, SimView } from "./machine-tree-logic.js";
+import type { MachineTreeChange, MachineTreeFix, SimView } from "./machine-tree-logic.js";
 
 /* ───────────────────────────── hooks ───────────────────────────── */
 
@@ -156,6 +156,8 @@ export interface TreeModelCtx {
   readonly first: string | undefined;
   readonly links: ReadonlyMap<string, string>;
   readonly issues: ReadonlyMap<string, readonly string[]>;
+  /** The host's `changes`: node id → added, changed or removed (see `changeOf`). */
+  readonly changes: ReadonlyMap<string, MachineTreeChange>;
   readonly rootMachineId: string;
   readonly searching: boolean;
   readonly query: string;
