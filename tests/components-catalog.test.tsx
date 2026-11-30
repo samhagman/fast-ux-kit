@@ -198,6 +198,24 @@ for (const entry of catalog) {
         assert.ok(icon?.querySelector("svg"));
       }
     }
+    if (entry.name === "NavigationTree") {
+      const toned = [
+        ...view.container.querySelectorAll(".fux-tree-badge[data-tone]"),
+      ] as HTMLElement[];
+      assert.deepEqual(
+        toned.map((badge) => [
+          badge.closest('[role="treeitem"]')?.querySelector("a")?.textContent,
+          badge.dataset.tone,
+          badge.textContent,
+        ]),
+        [["Broken links, 2", "error", "2"]],
+        "one badge carries a tone",
+      );
+      assert.ok(
+        view.container.querySelectorAll(".fux-tree-badge:not([data-tone])").length > 0,
+        "the other badges keep the default look",
+      );
+    }
   });
 }
 

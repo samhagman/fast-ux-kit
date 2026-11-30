@@ -88,12 +88,24 @@ guides and icon. A node's own `badgePlacement` overrides the tree's. The badge
 text joins the row's accessible name, and a navigation link's, so a reader hears
 "Inbox, 3". Give `badgeLabel` for a badge that is not plain text, such as a dot.
 
+A node's `badgeTone` colours its badge: `"neutral"`, `"info"`, `"success"`,
+`"warning"` or `"error"` (`BadgeTone`, the same as `Badge`'s `tone`), set as
+`data-tone` on the `.fux-tree-badge`. It reads the theme tokens `Badge`'s tones
+read (`--muted-foreground`, `--signal`, `--success`, `--warning`,
+`--destructive`) through the same `--fux-badge-tone` and `--fux-badge-accent`:
+the text takes the tone pulled toward the foreground and the fill a tint of it.
+A toned badge keeps its tone on a selected row, where an untoned one turns the
+signal colour. The tone is colour only, so the badge's text or `badgeLabel`
+should say the status. Without `badgeTone` a badge has no `data-tone` and looks
+as before, and only the five tones are styled, so a theme can key its own.
+
 ```tsx
 <NavigationTree
   label="Mail"
   items={[
     { id: "inbox", label: "Inbox", href: "/inbox", badge: 3 },
     { id: "drafts", label: "Drafts", href: "/drafts", badge: <Dot />, badgeLabel: "unsaved" },
+    { id: "failed", label: "Failed", href: "/failed", badge: "4 failed", badgeTone: "error" },
   ]}
 />
 ```

@@ -23,6 +23,7 @@ import {
   SearchXIcon,
   XIcon,
 } from "lucide-react";
+import type { BadgeTone } from "./ui/badge.js";
 import { Button } from "./ui/button.js";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList } from "./ui/breadcrumb.js";
 import {
@@ -1070,6 +1071,12 @@ export interface TreeNode extends CollectionOption {
   badgeLabel?: string;
   /** Overrides the tree's `badgePlacement` for this row. */
   badgePlacement?: TreeBadgePlacement;
+  /**
+   * A status colour for the badge, set as `data-tone`, with the theme tokens Badge's tones use.
+   * It is colour only: the badge's text, or `badgeLabel`, says the status. Without it the badge
+   * looks as it always has.
+   */
+  badgeTone?: BadgeTone;
 }
 
 export interface TreeProps extends SelectionProps {
@@ -1200,6 +1207,7 @@ function TreeView({
           <span
             className="fux-tree-badge"
             data-placement={placement}
+            data-tone={row.node.badgeTone}
             aria-hidden={treeBadgeName(row.node) ? true : undefined}
           >
             {row.node.badge}

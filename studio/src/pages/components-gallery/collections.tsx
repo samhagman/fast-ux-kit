@@ -11,6 +11,7 @@ import {
   FolderIcon,
   HistoryIcon,
   LayoutListIcon,
+  LinkIcon,
   PencilIcon,
   RocketIcon,
   SettingsIcon,
@@ -328,6 +329,14 @@ const sections: C.TreeNode[] = [
       { id: "tables", label: "Data tables", href: "#/components" },
       { id: "theming", label: "Theming", href: "#/components", disabled: true },
     ],
+  },
+  {
+    id: "links",
+    label: "Broken links",
+    icon: <LinkIcon />,
+    href: "#/components",
+    badge: 2,
+    badgeTone: "error",
   },
   {
     id: "changelog",
@@ -662,7 +671,7 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
     [key('[role="treeitem"]', "ArrowRight", '[role="treeitem"][aria-expanded="true"]')],
   ),
   NavigationTree: example(
-    "Navigate a document hierarchy. Rows with a link open it; the current page stays highlighted.",
+    "Navigate a document hierarchy. Rows with a link open it; the current page stays highlighted. A badge tone marks the count that needs attention.",
     () => (
       <div
         className="w-full max-w-xs"
