@@ -3,6 +3,9 @@
 The polished canvas is `MachineGraphView` from `@samhagman/fast-ux-kit/machine-graph`.
 It uses shared shadcn-style controls and Base UI, React Flow for the canvas, and
 ELK for layout. Import `tokens.css` and `machine-graph.css` for the supplied skin.
+The view shows no React Flow credit, on the desktop or on a phone: React Flow is
+MIT licensed, so no attribution is required. Its license stays in
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ```tsx
 import { MachineGraphView } from "@samhagman/fast-ux-kit/machine-graph";
@@ -27,6 +30,34 @@ Guards must be synchronous; actions must be pure context transformations. Hoveri
 or keyboard-focusing an enabled event deliberately computes a cached dry run;
 it never advances the current snapshot. Cache entries expire when the snapshot or
 payload changes. `runtime.guardDescriptions` may explain a blocked named guard.
+
+### Showing a machine on a page
+
+`chrome="none"` shows only the machine: a picture of it for a page, a card or a
+document. The default, `chrome="full"`, is the workspace described here.
+
+```tsx
+<div style={{ height: 360 }}>
+  <MachineGraphView document={document} readOnly chrome="none" />
+</div>
+```
+
+| With `chrome="none"`           | What happens                                                    |
+| ------------------------------ | --------------------------------------------------------------- |
+| Toolbar, status bar, inspector | Not drawn; nor are the minimap, zoom and Fit controls, palette  |
+| Ground                         | Plain surface: no dot grid                                      |
+| A box under 768px wide         | Still the plain canvas: no peek bar or sheet                    |
+| Fit                            | The whole machine, centred with a margin, refitted on resize    |
+| Pointer, wheel, keys           | Nothing pans, zooms, drags or selects; the page scrolls past it |
+| Editing                        | Read-only, whatever `readOnly` says; no shortcuts are listened  |
+| Assistive technology           | One image, "{machine} statechart", described in words           |
+
+Give the box a height, as the full view needs. The drawing is inert, so no state
+or transition is a tab stop; the image's description names the states and says
+each transition as "EVENT [guard] from Source to Target" (up to 40 of each). The view is the one machine `document.rootId` names: a
+submachine cannot be opened from a picture. An inspection session still marks
+its active states. The machine sits on the `--surface` colour with nothing drawn
+behind it.
 
 ### Sending an event
 

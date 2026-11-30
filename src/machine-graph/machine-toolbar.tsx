@@ -592,17 +592,6 @@ export function MachineStatusBar() {
           <Pause className="size-3" /> playing
         </span>
       )}
-      {/* Phones: the canvas has no free corner for React Flow's MIT attribution, so it lives here. */}
-      {chrome.compact && (
-        <a
-          href="https://reactflow.dev"
-          target="_blank"
-          rel="noreferrer"
-          className="shrink-0 text-[9.5px] text-muted-foreground/80 transition-colors hover:text-foreground"
-        >
-          React Flow
-        </a>
-      )}
       {!chrome.compact && mv.mode === "design" && (
         <button
           type="button"
