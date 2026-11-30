@@ -100,6 +100,47 @@ the portable core.
 `Table` takes `rows`, typed `columns` and an optional sort descriptor. A sortable
 column supplies `allowsSorting` and a comparator. Selection uses stable row IDs.
 
+`virtualized` keeps only the rows in view in the DOM, so a table of 10,000 rows
+scrolls, sorts and selects as fast as a short one. The rest of the API is the
+same: sorting, selection, `density`, the sticky header, `loading` and
+`emptyState`.
+
+```tsx
+<Table
+  label="Invoices"
+  rows={invoices} // 10,000 of them
+  columns={columns}
+  maxHeight={480}
+  multiple
+  value={selected}
+  onValueChange={setSelected}
+  virtualized
+/>
+```
+
+- The table needs a bounded height to scroll in: `maxHeight`, or a parent that
+  bounds it. Without one, every row is in view and every row mounts.
+- Every row takes one height: 40px, or 32px with `density="compact"`.
+  `rowHeight` sets another, in pixels, for rows with taller content. Cell text
+  stays on one line and is clipped with an ellipsis.
+- Columns take a fixed layout, so they hold their widths as rows scroll past.
+  A column's `width` sets it; columns without one share the rest equally.
+- `overscan` (default 8) is how many rows stay mounted beyond each edge.
+- Rows outside the view are stood in for by one empty, hidden row above and one
+  below. The table carries `aria-rowcount` (the rows plus the header) and each
+  row its `aria-rowindex`, so a screen reader announces "row 5,001 of 10,001".
+  The scroll box carries `data-virtualized`.
+- The keyboard reaches every row, mounted or not: the arrow keys, Home, End,
+  type-ahead, Shift for a range and Ctrl or ⌘ A for all. Page Up and Page Down
+  move by one view. The target scrolls into view below the sticky header and
+  takes focus. The focused row stays mounted when the view scrolls away from
+  it, so focus is never lost.
+- Keep `rows`, and each sortable column's `compare` and `sortValue`, the same
+  between renders (define them outside the component or memoize them). The sort
+  runs again only when one of them, or the sort itself, changes.
+
+Virtualizing uses `@tanstack/react-virtual`, which the kit already depends on.
+
 `Tabs` accepts items containing an ID, label and content. `Menu` accepts action
 items and calls `onAction` with their IDs. `NavigationTree`, `NavigationMenu`,
 `Breadcrumbs` and `Toc` provide their respective navigation structures.

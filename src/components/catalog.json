@@ -181,7 +181,7 @@
     "name": "Table",
     "exportName": "Table",
     "category": "Collections",
-    "description": "An accessible data grid with typed columns and row rendering.",
+    "description": "An accessible data grid with typed columns and row rendering, virtualized for thousands of rows.",
     "owner": "native",
     "status": "styled",
     "parts": ["Table"]
