@@ -422,7 +422,7 @@ export const primitiveFixtures: Readonly<Record<string, ComponentFixture>> = {
     ],
   ),
   Command: example(
-    "Type to filter the commands; a group with no match hides, heading and separator too. Arrow keys move, Enter runs the highlighted one.",
+    "Type to filter the commands. Letters typed in order match, closest first: “sdt” finds Switch to dark theme. A group with no match hides, heading and separator too. Arrow keys move, Enter runs the highlighted one.",
     (s) => {
       const commands = (
         <>
@@ -474,6 +474,13 @@ export const primitiveFixtures: Readonly<Record<string, ComponentFixture>> = {
     },
     '[data-slot="command"]',
     [
+      {
+        target: '[data-slot="command-input"]',
+        event: "input",
+        value: "sdt",
+        expect: '[data-slot="command-item"]',
+        text: "Switch to dark theme",
+      },
       {
         target: '[data-slot="command-input"]',
         event: "input",
