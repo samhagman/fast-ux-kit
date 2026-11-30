@@ -4,7 +4,12 @@ import { useState } from "react";
 import {
   ArchiveIcon,
   BellIcon,
+  CircleCheckIcon,
+  CircleMinusIcon,
+  CircleXIcon,
+  ClockIcon,
   CopyIcon,
+  EyeIcon,
   FileTextIcon,
   InboxIcon,
   MoonIcon,
@@ -159,7 +164,7 @@ function ViewMenu({ report }: { report: Report }) {
 
 export const primitiveFixtures: Readonly<Record<string, ComponentFixture>> = {
   Badge: example(
-    "A short label for a status or a count. It is text, so it never takes focus.",
+    "A short label for a status or a count. It is text, so it never takes focus. A tone colours the border and the icon; the word says the status.",
     () => (
       <>
         <div className="flex flex-wrap items-center gap-2">
@@ -172,6 +177,23 @@ export const primitiveFixtures: Readonly<Record<string, ComponentFixture>> = {
           <p className="flex items-center gap-2 text-sm font-medium">
             Inbox <Badge variant="secondary">12</Badge>
           </p>
+        </Variants>
+        <Variants title="Status tags: a tone and an icon">
+          <Badge variant="outline" tone="success" icon={<CircleCheckIcon />}>
+            Passing
+          </Badge>
+          <Badge variant="outline" tone="info" icon={<ClockIcon />}>
+            Queued
+          </Badge>
+          <Badge variant="outline" tone="warning" icon={<EyeIcon />}>
+            Needs review
+          </Badge>
+          <Badge variant="outline" tone="error" icon={<CircleXIcon />}>
+            Failing
+          </Badge>
+          <Badge variant="outline" tone="neutral" icon={<CircleMinusIcon />}>
+            Skipped
+          </Badge>
         </Variants>
       </>
     ),

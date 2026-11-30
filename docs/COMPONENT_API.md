@@ -360,6 +360,31 @@ import { CircleAlertIcon } from "lucide-react";
   ```
 
 - `AlertActions` holds the next step: links, buttons or both, in reading order.
+- Any other child goes straight into the alert: a `Field` showing a secret, a
+  `CommandLine`, a line of text. It sits in the content column with the title,
+  description and actions, in source order, and takes the space before it that
+  `AlertActions` takes. Only the `icon` (or a bare `svg`) uses the icon column,
+  so there is no need to wrap such content in `AlertDescription`:
+
+  ```tsx
+  <Alert variant="warning" icon={<TriangleAlertIcon />}>
+    <AlertTitle>Save the signing secret now</AlertTitle>
+    <AlertDescription>It is shown this once. Put it in your secret store.</AlertDescription>
+    <Field
+      label="Signing secret"
+      readOnly
+      value={secret}
+      endAddon={<Clipboard value={secret} label="Copy secret" iconOnly />}
+    />
+    <CommandLine label="Set the secret" command={`export SIGNING_SECRET=${secret}`} />
+    <AlertActions>
+      <Button size="sm" onClick={done}>
+        I have saved it
+      </Button>
+    </AlertActions>
+  </Alert>
+  ```
+
 - Every color mixes theme tokens: the tone reads `--signal`, `--success`,
   `--warning` or `--destructive` through `--fux-alert-tone`, over `--card`,
   `--border`, `--card-foreground` and `--muted-foreground`. Restyle all alerts
@@ -865,6 +890,25 @@ for (const entry of componentManifest) {
 | `DropdownMenu` | Navigation | `@samhagman/fast-ux-kit/components/ui/dropdown-menu` |
 | `ContextMenu`  | Navigation | `@samhagman/fast-ux-kit/components/ui/context-menu`  |
 | `Command`      | Navigation | `@samhagman/fast-ux-kit/components/ui/command`       |
+
+A `Badge` with a `tone` and an `icon` is a status tag. `tone` is `"neutral"`,
+`"info"`, `"success"`, `"warning"` or `"error"` (`BadgeTone`, Alert's tones plus
+`neutral`), set as `data-tone`. It colours the border and the icon from the
+theme's tokens (`--muted-foreground`, `--signal`, `--success`, `--warning`,
+`--destructive`), pulled toward the foreground so they stay readable, and leaves
+the text and fill to the `variant`; with `outline` it reads as a tag. `icon`
+goes before the text in an `aria-hidden` `data-slot="badge-icon"` span, the size
+of a badge's svg; the text says the status. With `asChild` the icon goes first
+inside the child element. Without either prop a badge looks as before. The
+styles key on the `data-tone` attribute, and a `data-tone` you pass yourself
+wins over `tone`, so a theme can add tones of its own:
+`[data-slot="badge"][data-tone="paused"]` matches none of the kit's.
+
+```tsx
+<Badge variant="outline" tone="success" icon={<CircleCheckIcon />}>
+  Passing
+</Badge>
+```
 
 `Command` matches fuzzily and shows the best match first. The letters typed must
 appear in order in an item's text, its `value` or its `keywords`; words typed apart
