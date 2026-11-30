@@ -23,6 +23,7 @@ import {
   SearchXIcon,
   XIcon,
 } from "lucide-react";
+import type { BadgeTone } from "./ui/badge.js";
 import { Button } from "./ui/button.js";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList } from "./ui/breadcrumb.js";
 import {
@@ -391,10 +392,23 @@ interface CollectionWindow {
   pageSize: () => number;
 }
 
+/** Items that also act, as a table's rows do with `onRowAction`. */
+interface CollectionAction {
+  /** Called for Enter on an item and for a click on it. */
+  onAction?: (id: string) => void;
+  /** False when the items act but cannot be selected. Defaults to true. */
+  selectable?: boolean;
+}
+
+/** Clicks on these, inside an item, are theirs: they neither select nor act on the item. */
+const itemControls =
+  "button, a, input, textarea, select, label, [role='button'], [role='link'], [role='checkbox'], [role='switch'], [role='menuitem'], [contenteditable='true']";
+
 function useCollection(
   options: readonly CollectionOption[],
   props: SelectionProps,
   windowed?: CollectionWindow,
+  { onAction, selectable = true }: CollectionAction = {},
 ) {
   const ids = new Set(options.map((option) => option.id));
   if (ids.size !== options.length) throw new Error("Collection item ids must be unique.");
@@ -463,7 +477,12 @@ function useCollection(
       target = enabled[Math.min(index + Math.max(1, windowed.pageSize()), enabled.length - 1)]?.id;
     else if (windowed && event.key === "PageUp")
       target = enabled[Math.max(index - Math.max(1, windowed.pageSize()), 0)]?.id;
-    else if (event.key === " " || event.key === "Enter") {
+    else if (event.key === "Enter" && onAction) {
+      event.preventDefault();
+      onAction(id);
+      return;
+    } else if (event.key === " " || event.key === "Enter") {
+      if (!selectable) return;
       event.preventDefault();
       select(id, props.multiple, event.shiftKey);
       return;
@@ -492,7 +511,8 @@ function useCollection(
       if (event.shiftKey && props.multiple && !anchor.current) anchor.current = id;
       focus(target);
       if (event.shiftKey && props.multiple) select(target, false, true);
-      else if (!props.multiple && !event.ctrlKey && !event.metaKey) select(target);
+      // Single selection follows focus, unless items act: then Space is what selects.
+      else if (!props.multiple && !onAction && !event.ctrlKey && !event.metaKey) select(target);
     }
   }
   function itemProps(option: CollectionOption) {
@@ -506,7 +526,7 @@ function useCollection(
         }
       },
       tabIndex: option.id === activeId ? 0 : -1,
-      "aria-selected": selected.has(option.id),
+      "aria-selected": selectable ? selected.has(option.id) : undefined,
       "aria-disabled": option.disabled || undefined,
       onFocus: () => {
         focusWithin.current = true;
@@ -519,11 +539,16 @@ function useCollection(
       },
       onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => key(event, option.id),
       onClick: (event: React.MouseEvent<HTMLElement>) => {
-        if (
-          event.target !== event.currentTarget &&
-          (event.target as Element).closest("button, a, input, textarea, select")
-        )
+        const control = (event.target as Element).closest(itemControls);
+        if (control && control !== event.currentTarget && event.currentTarget.contains(control))
           return;
+        // An item that acts takes a plain click as its action; Ctrl, ⌘ and Shift still select.
+        const modified = event.ctrlKey || event.metaKey || event.shiftKey;
+        if (onAction && !(selectable && modified)) {
+          focus(option.id);
+          if (enabled.some((candidate) => candidate.id === option.id)) onAction(option.id);
+          return;
+        }
         if (event.shiftKey && !anchor.current) anchor.current = activeId ?? null;
         focus(option.id);
         select(option.id, event.ctrlKey || event.metaKey, event.shiftKey);
@@ -682,6 +707,14 @@ export interface TableProps<T extends { id: string }> extends SelectionProps {
   selectionColumn?: boolean;
   /** Names a row's checkbox: "Select <rowLabel>". Defaults to the row's `id`. */
   rowLabel?: (row: T) => string;
+  /**
+   * Opens a row: called for a click on the row and for Enter on the focused row, not for
+   * disabled rows. Clicks on a control inside the row (a button, link, input or the checkbox)
+   * stay the control's. The table becomes a grid with one tab stop, as a selectable one is.
+   * With selection, Space and the checkboxes select, and Ctrl, ⌘ or Shift with a click still
+   * select; a plain click acts instead of selecting.
+   */
+  onRowAction?: (id: string, row: T) => void;
   className?: string;
 }
 
@@ -709,6 +742,7 @@ export function Table<T extends { id: string }>({
   rowHeight: ownRowHeight,
   selectionColumn = false,
   rowLabel = (row) => row.id,
+  onRowAction,
   className,
   ...props
 }: TableProps<T>) {
@@ -772,6 +806,15 @@ export function Table<T extends { id: string }>({
     () => displayed.map((row) => ({ id: row.id, label: row.id, disabled: isRowDisabled?.(row) })),
     [displayed, isRowDisabled],
   );
+  const selectable = Boolean(
+    selectionColumn ||
+    props.multiple ||
+    props.value !== undefined ||
+    props.defaultValue !== undefined ||
+    props.onValueChange !== undefined,
+  );
+  // Rows that select or act take the grid role and roving focus.
+  const interactive = selectable || onRowAction !== undefined;
   const selection = useCollection(
     options,
     props,
@@ -785,17 +828,19 @@ export function Table<T extends { id: string }>({
             Math.floor(((scrollRef.current?.clientHeight ?? 0) - headHeight) / rowHeight),
         }
       : undefined,
+    {
+      selectable,
+      onAction: onRowAction
+        ? (id) => {
+            const row = displayed.find((candidate) => candidate.id === id);
+            if (row) onRowAction(id, row);
+          }
+        : undefined,
+    },
   );
   // Read by rangeExtractor when the rows below ask the virtualizer for its window.
   pinned.current =
     windowing && selection.activeId ? (indexById?.get(selection.activeId) ?? -1) : -1;
-  const selectable = Boolean(
-    selectionColumn ||
-    props.multiple ||
-    props.value !== undefined ||
-    props.defaultValue !== undefined ||
-    props.onValueChange !== undefined,
-  );
   const columnCount = columns.length + (selectionColumn ? 1 : 0);
   /** A row's checkbox adds or removes that row; with single selection it can be taken back. */
   function toggle(id: string) {
@@ -848,7 +893,8 @@ export function Table<T extends { id: string }>({
           !disabled && "cursor-pointer",
         )}
         onClick={(event) => {
-          // The row's own click would replace the selection with this row; a tick adds to it.
+          // The row's own click would replace the selection with this row, or act on it; a tick
+          // adds to the selection.
           event.stopPropagation();
           if (disabled) return;
           selection.focus(row.id);
@@ -873,10 +919,12 @@ export function Table<T extends { id: string }>({
       style={windowing ? { height: rowHeight } : undefined}
       className={cn(
         "fux-table-row transition-colors duration-(--fux-motion-duration) ease-(--ease-standard) hover:bg-muted/60 aria-disabled:opacity-50",
-        selectable &&
-          "cursor-default outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        interactive &&
+          "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        interactive &&
+          (onRowAction ? "cursor-pointer aria-disabled:cursor-default" : "cursor-default"),
       )}
-      {...(selectable
+      {...(interactive
         ? selection.itemProps({
             id: row.id,
             label: row.id,
@@ -945,7 +993,7 @@ export function Table<T extends { id: string }>({
           windowing && "table-fixed",
         )}
         aria-label={label}
-        role={selectable ? "grid" : undefined}
+        role={interactive ? "grid" : undefined}
         aria-multiselectable={(selectable && props.multiple) || undefined}
         aria-rowcount={windowing ? displayed.length + 1 : undefined}
       >
@@ -1070,6 +1118,12 @@ export interface TreeNode extends CollectionOption {
   badgeLabel?: string;
   /** Overrides the tree's `badgePlacement` for this row. */
   badgePlacement?: TreeBadgePlacement;
+  /**
+   * A status colour for the badge, set as `data-tone`, with the theme tokens Badge's tones use.
+   * It is colour only: the badge's text, or `badgeLabel`, says the status. Without it the badge
+   * looks as it always has.
+   */
+  badgeTone?: BadgeTone;
 }
 
 export interface TreeProps extends SelectionProps {
@@ -1200,6 +1254,7 @@ function TreeView({
           <span
             className="fux-tree-badge"
             data-placement={placement}
+            data-tone={row.node.badgeTone}
             aria-hidden={treeBadgeName(row.node) ? true : undefined}
           >
             {row.node.badge}

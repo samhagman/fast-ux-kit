@@ -167,6 +167,45 @@ span.fux-tree-disclosure {
   background: var(--signal);
   color: var(--signal-foreground);
 }
+/* Tones (a node's badgeTone), with Badge's tokens and accent: each tone names its theme token in
+   --fux-badge-tone, the text takes it pulled toward the foreground so it stays readable, and the
+   fill is a tint of it. Only the kit's five tones are styled, so a theme's own data-tone keeps the
+   theme's look. On a selected row a toned badge keeps its tone: the status it reports does not
+   change with the selection. */
+.fux-tree-badge[data-tone="neutral"] {
+  --fux-badge-tone: var(--muted-foreground);
+}
+.fux-tree-badge[data-tone="info"] {
+  --fux-badge-tone: var(--signal);
+}
+.fux-tree-badge[data-tone="success"] {
+  --fux-badge-tone: var(--success);
+}
+.fux-tree-badge[data-tone="warning"] {
+  --fux-badge-tone: var(--warning);
+}
+.fux-tree-badge[data-tone="error"] {
+  --fux-badge-tone: var(--destructive);
+}
+.fux-tree-badge:is(
+  [data-tone="neutral"],
+  [data-tone="info"],
+  [data-tone="success"],
+  [data-tone="warning"],
+  [data-tone="error"]
+),
+.fux-tree-row[aria-selected="true"]
+  .fux-tree-badge:is(
+    [data-tone="neutral"],
+    [data-tone="info"],
+    [data-tone="success"],
+    [data-tone="warning"],
+    [data-tone="error"]
+  ) {
+  --fux-badge-accent: color-mix(in oklab, var(--fux-badge-tone) 65%, var(--foreground));
+  background: color-mix(in oklab, var(--fux-badge-tone) 14%, transparent);
+  color: var(--fux-badge-accent);
+}
 
 /* ---- Tabs -------------------------------------------------------------------------------- */
 .fux-tabset[data-orientation="vertical"] {

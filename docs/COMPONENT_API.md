@@ -88,12 +88,24 @@ guides and icon. A node's own `badgePlacement` overrides the tree's. The badge
 text joins the row's accessible name, and a navigation link's, so a reader hears
 "Inbox, 3". Give `badgeLabel` for a badge that is not plain text, such as a dot.
 
+A node's `badgeTone` colours its badge: `"neutral"`, `"info"`, `"success"`,
+`"warning"` or `"error"` (`BadgeTone`, the same as `Badge`'s `tone`), set as
+`data-tone` on the `.fux-tree-badge`. It reads the theme tokens `Badge`'s tones
+read (`--muted-foreground`, `--signal`, `--success`, `--warning`,
+`--destructive`) through the same `--fux-badge-tone` and `--fux-badge-accent`:
+the text takes the tone pulled toward the foreground and the fill a tint of it.
+A toned badge keeps its tone on a selected row, where an untoned one turns the
+signal colour. The tone is colour only, so the badge's text or `badgeLabel`
+should say the status. Without `badgeTone` a badge has no `data-tone` and looks
+as before, and only the five tones are styled, so a theme can key its own.
+
 ```tsx
 <NavigationTree
   label="Mail"
   items={[
     { id: "inbox", label: "Inbox", href: "/inbox", badge: 3 },
     { id: "drafts", label: "Drafts", href: "/drafts", badge: <Dot />, badgeLabel: "unsaved" },
+    { id: "failed", label: "Failed", href: "/failed", badge: "4 failed", badgeTone: "error" },
   ]}
 />
 ```
@@ -193,6 +205,39 @@ table's own: `value` or `defaultValue` with `onValueChange`, controlled or not, 
   the column has a fixed 44px width.
 - The cells carry `fux-table-select` for theming. `Checkbox` shows the dash for
   `indeterminate` everywhere in the kit.
+
+`onRowAction(id, row)` opens a row: a click anywhere on the row, or Enter on the
+focused row, calls it with the row's `id` and the row itself. Use it for a list
+whose rows lead somewhere, in place of a link or an "Open" button in every row.
+
+```tsx
+<Table
+  label="Instances"
+  rows={instances}
+  columns={columns}
+  onRowAction={(id) => navigate(`/instances/${id}`)}
+/>
+```
+
+- The table becomes a grid with roving focus, as a selectable one is: one tab
+  stop into the table, and the arrow keys, Home, End and type-ahead move between
+  rows (Page Up and Page Down too when `virtualized`). Nothing in a row is an
+  extra tab stop. Without selection the rows carry no `aria-selected`.
+- A click on a control inside the row (a button, a link, an input, a label, the
+  selection checkbox, or an element with a button, link, checkbox, switch or
+  menu item role) stays the control's, and Enter on a focused control is the
+  control's too.
+- Disabled rows (`isRowDisabled`) do not act. Rows that act show a pointer.
+- With selection, the action and selection split like React Aria's
+  `selectionBehavior="toggle"` with `onRowAction`: Enter and a plain click act,
+  Space and the checkboxes (`selectionColumn`) select, and a click does not
+  change the selection. Without a checkbox column, Ctrl or ⌘ click adds or
+  removes a row and Shift click selects a range, as before; Ctrl or ⌘ A still
+  selects all. With single selection, the selection no longer follows focus: the
+  arrows only move, and Space selects the focused row.
+- Without `onRowAction` nothing changes: a click and Enter select.
+- It works with `virtualized`: Enter acts on a row reached by End or Page Down,
+  which is scrolled into view and focused first.
 
 `Tabs` accepts items containing an ID, label and content. `Menu` accepts action
 items and calls `onAction` with their IDs. `NavigationTree`, `NavigationMenu`,
@@ -327,6 +372,31 @@ import { CircleAlertIcon } from "lucide-react";
   ```
 
 - `AlertActions` holds the next step: links, buttons or both, in reading order.
+- Any other child goes straight into the alert: a `Field` showing a secret, a
+  `CommandLine`, a line of text. It sits in the content column with the title,
+  description and actions, in source order, and takes the space before it that
+  `AlertActions` takes. Only the `icon` (or a bare `svg`) uses the icon column,
+  so there is no need to wrap such content in `AlertDescription`:
+
+  ```tsx
+  <Alert variant="warning" icon={<TriangleAlertIcon />}>
+    <AlertTitle>Save the signing secret now</AlertTitle>
+    <AlertDescription>It is shown this once. Put it in your secret store.</AlertDescription>
+    <Field
+      label="Signing secret"
+      readOnly
+      value={secret}
+      endAddon={<Clipboard value={secret} label="Copy secret" iconOnly />}
+    />
+    <CommandLine label="Set the secret" command={`export SIGNING_SECRET=${secret}`} />
+    <AlertActions>
+      <Button size="sm" onClick={done}>
+        I have saved it
+      </Button>
+    </AlertActions>
+  </Alert>
+  ```
+
 - Every color mixes theme tokens: the tone reads `--signal`, `--success`,
   `--warning` or `--destructive` through `--fux-alert-tone`, over `--card`,
   `--border`, `--card-foreground` and `--muted-foreground`. Restyle all alerts
@@ -832,6 +902,25 @@ for (const entry of componentManifest) {
 | `DropdownMenu` | Navigation | `@samhagman/fast-ux-kit/components/ui/dropdown-menu` |
 | `ContextMenu`  | Navigation | `@samhagman/fast-ux-kit/components/ui/context-menu`  |
 | `Command`      | Navigation | `@samhagman/fast-ux-kit/components/ui/command`       |
+
+A `Badge` with a `tone` and an `icon` is a status tag. `tone` is `"neutral"`,
+`"info"`, `"success"`, `"warning"` or `"error"` (`BadgeTone`, Alert's tones plus
+`neutral`), set as `data-tone`. It colours the border and the icon from the
+theme's tokens (`--muted-foreground`, `--signal`, `--success`, `--warning`,
+`--destructive`), pulled toward the foreground so they stay readable, and leaves
+the text and fill to the `variant`; with `outline` it reads as a tag. `icon`
+goes before the text in an `aria-hidden` `data-slot="badge-icon"` span, the size
+of a badge's svg; the text says the status. With `asChild` the icon goes first
+inside the child element. Without either prop a badge looks as before. The
+styles key on the `data-tone` attribute, and a `data-tone` you pass yourself
+wins over `tone`, so a theme can add tones of its own:
+`[data-slot="badge"][data-tone="paused"]` matches none of the kit's.
+
+```tsx
+<Badge variant="outline" tone="success" icon={<CircleCheckIcon />}>
+  Passing
+</Badge>
+```
 
 `Command` matches fuzzily and shows the best match first. The letters typed must
 appear in order in an item's text, its `value` or its `keywords`; words typed apart
