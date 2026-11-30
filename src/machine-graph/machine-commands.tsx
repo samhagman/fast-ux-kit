@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../components/ui/dialog.js";
+import { machineTransitionEvent, machineTransitionTrigger } from "../core/index.js";
 import { useMachine } from "./machine-context.js";
 import { useDirection } from "@base-ui/react/direction-provider";
 
@@ -66,7 +67,7 @@ export function MachineCommands({
                     .map((n) => ({ id: n.id, label: n.label, kind: "node" as const })),
                   ...m.transitions.map((t) => ({
                     id: t.id,
-                    label: t.event || "Automatic transition",
+                    label: machineTransitionTrigger(t) || "Automatic transition",
                     kind: "transition" as const,
                   })),
                 ].map((item) => (
@@ -110,8 +111,8 @@ export function MachineCommands({
                 {[
                   ...new Set(
                     mv.graph.transitions
-                      .filter((t) => t.event && mv.activeSet.has(t.sourceId))
-                      .map((t) => t.event!),
+                      .filter((t) => machineTransitionEvent(t) && mv.activeSet.has(t.sourceId))
+                      .map(machineTransitionEvent),
                   ),
                 ].flatMap((type) => {
                   // One item per known input, so a guarded event is sendable from the keyboard too.

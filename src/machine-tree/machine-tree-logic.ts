@@ -6,6 +6,7 @@
 import {
   getEnabledMachineTransitions,
   explainMachineTransition,
+  machineTransitionEvent,
   previewMachineEvent,
   type MachineDocument,
   type MachineEvent,
@@ -38,11 +39,17 @@ export const TYPEAHEAD_MS = 500;
 export const TABBABLE =
   'button:not([disabled]):not([tabindex="-1"]), [href], input:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
 
+/** A route no event fires: an automatic transition (a timed one is fired by "after 24h"). */
+export const isAutomaticRoute = (row: MachineTreeRow) =>
+  row.kind === "transition" && !(row.transition && machineTransitionEvent(row.transition));
+
 /** Display kind; the block badge and the Details panel share this one function. */
 export function kindLabel(row: MachineTreeRow, parent: MachineTreeRow | undefined): string {
   if (row.kind === "machine") return "Machine";
   if (row.kind === "transition")
-    return row.transition?.event ? "Transition" : "Automatic transition";
+    return row.transition && machineTransitionEvent(row.transition)
+      ? "Transition"
+      : "Automatic transition";
   // A declared region is a drawing aid: a named box around some states, not a state itself.
   if (row.region) return "Region";
   switch (row.node?.kind) {
@@ -133,7 +140,7 @@ export function explainBlocked(
   event: MachineEvent,
   runtime: MachineRuntimeOptions | undefined,
 ): string {
-  const name = t.event || "Automatic transition";
+  const name = machineTransitionEvent(t) || "Automatic transition";
   if (!t.guard) return `${name} — another ${name} transition takes priority`;
   const explanation = explainMachineTransition(t, context, event, runtime);
   return explanation === "another transition takes priority"
@@ -148,7 +155,7 @@ export function explainStep(
   runtime: MachineRuntimeOptions | undefined,
 ): string {
   const candidates = graph.transitions.filter(
-    (t) => (t.event ?? "") === step.event && step.before.activeIds.includes(t.sourceId),
+    (t) => machineTransitionEvent(t) === step.event && step.before.activeIds.includes(t.sourceId),
   );
   if (step.before.status !== "running") return `${step.event} — the machine had already finished`;
   if (!candidates.length) return `${step.event} — no active state handles it`;
@@ -218,7 +225,9 @@ export function knownPayloads(
   scenarios: readonly MachineScenario[],
   runtime: MachineRuntimeOptions | undefined,
 ): readonly MachineTreeFix[] {
-  const events = [...new Set(graph.transitions.flatMap((t) => (t.event ? [t.event] : [])))];
+  const events = [
+    ...new Set(graph.transitions.map(machineTransitionEvent).filter((event) => !!event)),
+  ];
   return events.flatMap((event) =>
     machineEventInputs(event, { scenarios, ...(runtime ? { runtime } : {}) }).flatMap((input) =>
       input.payload === undefined
@@ -249,19 +258,17 @@ export function blockedDetails(
   const fixes = new Map<string, MachineTreeFix[]>();
   for (const t of graph.transitions) {
     if (!blocked.has(t.id)) continue;
-    reasons.set(
-      t.id,
-      explainBlocked(t, snapshot.context, machineEvent(t.event ?? "", payload), runtime),
-    );
+    const event = machineTransitionEvent(t);
+    reasons.set(t.id, explainBlocked(t, snapshot.context, machineEvent(event, payload), runtime));
     const found =
-      t.event && t.guard
+      event && t.guard
         ? payloads.filter(
             (p) =>
-              p.event === t.event &&
+              p.event === event &&
               getEnabledMachineTransitions(
                 document,
                 snapshot,
-                { type: t.event!, payload: p.payload },
+                { type: event, payload: p.payload },
                 runtime ?? {},
               ).some((x) => x.id === t.id),
           )
@@ -375,12 +382,12 @@ export function shortReason(reason: string, event: string | undefined): string {
 export function reasonOf(row: MachineTreeRow, state: RouteState, sim: SimView): string {
   const t = row.transition;
   if (!t) return "";
-  if (state === "blocked") return sim.reasons.get(t.id) ?? `${t.event} blocked`;
+  if (state === "blocked") return sim.reasons.get(t.id) ?? `${machineTransitionEvent(t)} blocked`;
   if (state !== "inactive") return "";
   if (sim.error !== null) return `Simulation stopped — ${sim.error}`;
   if (sim.replaying) return "Replaying history — return to live to send events";
   if (sim.done) return "The machine has finished — restart to send events";
-  return `${t.event || "Automatic transition"} — its source state isn’t active`;
+  return `${machineTransitionEvent(t) || "Automatic transition"} — its source state isn’t active`;
 }
 
 export function isFoldable(

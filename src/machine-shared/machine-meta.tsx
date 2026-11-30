@@ -32,6 +32,12 @@ const META_ICON: Record<MachineMetaIcon, LucideIcon> = {
   end: CircleDot,
 };
 
+/**
+ * The timer icon (`meta.icon: "timer"`). A timed transition draws it before its delay, on Machine
+ * Graph's chip and Machine Tree's route, so a delay looks the same wherever the kit shows time.
+ */
+export const MachineTimerIcon: LucideIcon = META_ICON.timer;
+
 /** A state's metadata in words: "Ask: a release manager answers". Shared by both views' accessible text. */
 export const metaText = (meta: MachineMeta) => [meta.kind, meta.summary].filter(Boolean).join(": ");
 

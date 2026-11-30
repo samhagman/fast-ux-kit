@@ -40,6 +40,7 @@ import { Tree, safeNavigationHref, type TreeNode } from "./collections.js";
 import { Input } from "./ui/input.js";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.js";
 import { Progress } from "./ui/progress.js";
+import type { BadgeTone } from "./ui/badge.js";
 import { buttonVariants } from "./ui/button.js";
 import { useCopy } from "../hooks/use-copy.js";
 import { useSlidingIndicator } from "../hooks/use-sliding-indicator.js";
@@ -452,6 +453,18 @@ export interface ClipboardProps {
   copiedLabel?: string;
   /** Shows only the icon; `label` still names the button. */
   iconOnly?: boolean;
+  /**
+   * The button's accessible name when it should say more than the visible `label`, such as which of
+   * several "Copy SVG" buttons this is. Start it with the visible label so speech input still finds it.
+   */
+  accessibleLabel?: string;
+  /** Shown next to the button and announced when the browser refuses the copy. */
+  failedLabel?: string;
+  /**
+   * The element that shows the value, selected when the browser refuses the copy so the reader can
+   * copy it by hand (as `CommandLine` does). Read at click time.
+   */
+  fallback?: () => Element | null | undefined;
   variant?: ButtonVariant;
   size?: ButtonSize;
   /** How long the confirmation stays, in milliseconds. */
@@ -463,6 +476,9 @@ export function Clipboard({
   onError,
   copiedLabel = "Copied",
   iconOnly = false,
+  accessibleLabel,
+  failedLabel = "Copy failed",
+  fallback,
   variant = "outline",
   size,
   resetDelay = 2000,
@@ -474,9 +490,9 @@ export function Clipboard({
       <Button
         variant={variant}
         size={size ?? (iconOnly ? "icon" : "default")}
-        aria-label={iconOnly ? label : undefined}
+        aria-label={accessibleLabel ?? (iconOnly ? label : undefined)}
         data-copied={copied || undefined}
-        onClick={() => void copy(value)}
+        onClick={() => void copy(value, fallback?.())}
         className={cn("shadow-xs", copied && "border-success/50 text-success")}
       >
         <CopyGlyph copied={copied} inlineStart={!iconOnly} />
@@ -490,7 +506,7 @@ export function Clipboard({
           iconOnly && "sr-only",
         )}
       >
-        {status === "copied" ? copiedLabel : status === "failed" ? "Copy failed" : ""}
+        {status === "copied" ? copiedLabel : status === "failed" ? failedLabel : ""}
       </span>
     </span>
   );
@@ -1402,6 +1418,11 @@ export interface StepsItem {
   meta?: React.ReactNode;
   /** Trailing content at the inline end of the row, such as a sequence number. */
   aside?: React.ReactNode;
+  /**
+   * A status colour for the marker, set as `data-tone` (Badge's tones), such as a log entry that is still running
+   * (`"success"`) or stuck (`"warning"`). The entry keeps its state; without a tone the marker looks as it always has.
+   */
+  tone?: BadgeTone;
 }
 export interface StepsProps {
   label: string;
@@ -1473,6 +1494,7 @@ export function Steps({
               <span
                 aria-hidden
                 data-state={state}
+                data-tone={item.tone}
                 className={cn(
                   "grid size-6 shrink-0 place-items-center rounded-full border text-xs font-semibold tabular-nums motion-safe:transition-colors",
                   "data-[state=upcoming]:border-border data-[state=upcoming]:bg-background data-[state=upcoming]:text-muted-foreground",

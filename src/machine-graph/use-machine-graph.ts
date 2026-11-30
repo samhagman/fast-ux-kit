@@ -9,6 +9,8 @@ import {
   explainMachineEvent,
   machineEventInputs,
   machineEventOptions,
+  machineTransitionEvent,
+  machineTransitionTrigger,
   previewMachineEvent,
   type MachineEventOption,
   type MachineEventPreview,
@@ -337,6 +339,17 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
   );
   const editable = canEdit && mode === "design";
   const inspection = useMachineInspection(document, options);
+  /**
+   * The inspected observation's `status` ("running", "waiting"), while that observation marks
+   * states on this machine: the word its live states show beside their names. The host's own
+   * word, shown as given; undefined outside Inspect, on a mismatch, or when the frame has none.
+   */
+  const observedStatus =
+    mode === "inspect" && inspection.frame?.machineId === machineId && !inspection.mismatch
+      ? inspection.frame.status?.trim() || undefined
+      : undefined;
+  // Every state keeps room for that word (at least RUNNING's), so boxes hold their size as the run moves.
+  const statusChars = observedStatus ? Math.max(7, observedStatus.length) : 0;
   const [innerSelection, setInnerSelection] = React.useState<MachineSelection>(null);
   const controlledSelection = options.selection !== undefined;
   const selection = controlledSelection ? options.selection! : innerSelection;
@@ -511,7 +524,8 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
     const hintKey = JSON.stringify(
       [...hints].filter(([id]) => graph.nodes.some((n) => n.id === id)),
     );
-    const keyFor = (dir: string) => `${dir}|${compact ? "stack" : "wide"}|${hintKey}|${structure}`;
+    const keyFor = (dir: string) =>
+      `${dir}|${compact ? "stack" : "wide"}|${statusChars}|${hintKey}|${structure}`;
     const finish = (raw: MachineGraphLayout & { direction: MachineDirection }) => {
       if (!live) return;
       setLayoutError(null);
@@ -527,6 +541,7 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
       layoutMachineAuto(graph, requestedDirection, viewportFor(), hints, {
         stackRegions: compact,
         engine: layoutEngine,
+        statusChars,
       })
         .then((raw) => {
           const cache = elkCache.current;
@@ -541,7 +556,7 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
     return () => {
       live = false;
     };
-  }, [graph, requestedDirection, hints, compact, layoutEngine]);
+  }, [graph, requestedDirection, hints, compact, layoutEngine, statusChars]);
 
   /** The canvas reports natural content heights; differences > 1px re-run layout once. */
   const reportHeights = React.useCallback(
@@ -760,7 +775,8 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
   const candidates = React.useMemo(() => {
     const offered = new Set<string>();
     for (const id of sim.candidates.blocked) {
-      const event = graph.transitions.find((t) => t.id === id)?.event;
+      const t = graph.transitions.find((x) => x.id === id);
+      const event = t && machineTransitionEvent(t);
       if (event && eventOptions(event).some((option) => option.preview?.transitionIds.includes(id)))
         offered.add(id);
     }
@@ -973,10 +989,10 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
         onAccept: () => {
           setSelection(null);
           notify({
-            message: `Deleted ${t.event || "always"}: ${label(t.sourceId)} → ${label(t.targetId)}`,
+            message: `Deleted ${machineTransitionTrigger(t) || "always"}: ${label(t.sourceId)} → ${label(t.targetId)}`,
             undo: true,
           });
-          announce(`Deleted transition ${t.event || "always"}`);
+          announce(`Deleted transition ${machineTransitionTrigger(t) || "always"}`);
         },
       },
     );
@@ -1032,7 +1048,7 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
         const warnings = [
           ...newlyNested.map(
             (t) =>
-              `${t.event || "always"} now ${isAncestor(next, t.sourceId, t.targetId) ? "enters its own child" : "leaves to its own container"}`,
+              `${machineTransitionTrigger(t) || "always"} now ${isAncestor(next, t.sourceId, t.targetId) ? "enters its own child" : "leaves to its own container"}`,
           ),
           orphaned ? `${oldOwner?.label ?? graph.label} has no initial state` : "",
         ].filter(Boolean);
@@ -1201,6 +1217,7 @@ export function useMachineGraph(options: UseMachineGraphOptions, host: MachineGr
           ? inspection.leafIds
           : new Set<string>()
         : sim.leafIds,
+    observedStatus,
     candidates,
     eventOptions,
     scenarios: options.scenarios ?? [],
@@ -1246,7 +1263,10 @@ function describeCommands(list: readonly MachineCommand[], before: MachineDocume
   const machine =
     "machineId" in first ? before.machines.find((m) => m.id === first.machineId) : undefined;
   const name = (id: string) => machine?.nodes.find((n) => n.id === id)?.label ?? id;
-  const event = (id: string) => machine?.transitions.find((t) => t.id === id)?.event || "always";
+  const event = (id: string) => {
+    const t = machine?.transitions.find((x) => x.id === id);
+    return (t && machineTransitionTrigger(t)) || "always";
+  };
   switch (first.type) {
     case "add-node":
       return `add ${first.node.label}`;
@@ -1261,7 +1281,7 @@ function describeCommands(list: readonly MachineCommand[], before: MachineDocume
           : `auto layout`
         : `edit ${name(first.id)}`;
     case "add-transition":
-      return `add ${first.transition.event || "always"}`;
+      return `add ${machineTransitionTrigger(first.transition) || "always"}`;
     case "delete-transition":
       return `delete ${event(first.id)}`;
     case "update-transition":

@@ -1,5 +1,5 @@
 // Gallery demos: Files, specialized inputs and navigation aids (specialized.tsx).
-import type * as React from "react";
+import * as React from "react";
 import * as C from "@samhagman/fast-ux-kit/components";
 import {
   BookOpen,
@@ -76,6 +76,42 @@ const circular: Record<string, unknown> = { name: "Node A" };
 circular.self = circular;
 
 const slideClasses = "flex min-h-28 flex-col justify-center gap-1";
+/** Two files behind two "Copy SVG" buttons: each button is named for its file, and a refused copy selects that file's text. */
+function ClipboardFiles() {
+  const files = [
+    ["Logo, light", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>'],
+    ["Logo, dark", '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18"/></svg>'],
+  ] as const;
+  const refs = React.useRef<(HTMLPreElement | null)[]>([]);
+  return (
+    <div className="grid w-full max-w-md gap-3">
+      {files.map(([name, svg], index) => (
+        <div key={name} className="grid gap-2">
+          <div className="flex items-center justify-between gap-2 text-sm font-medium">
+            {name}
+            <C.Clipboard
+              value={svg}
+              label="Copy SVG"
+              accessibleLabel={`Copy SVG: ${name.toLowerCase()}`}
+              failedLabel="The SVG is selected: press Ctrl C or ⌘C."
+              fallback={() => refs.current[index]}
+              size="sm"
+            />
+          </div>
+          <pre
+            ref={(node) => {
+              refs.current[index] = node;
+            }}
+            className="overflow-x-auto rounded-md bg-muted p-2 font-mono text-xs"
+          >
+            {svg}
+          </pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Slide({ title, text }: { title: string; text: string }) {
   return (
     <div className={slideClasses}>
@@ -244,6 +280,13 @@ export const specializedFixtures: Readonly<Record<string, ComponentFixture>> = {
               iconOnly
             />
           </div>
+        </Variants>
+        <Variants title="Several of one kind" layout="stack">
+          <p className="text-sm text-muted-foreground">
+            Both buttons read Copy SVG; their names say which file, and a refused copy selects the
+            file's text instead.
+          </p>
+          <ClipboardFiles />
         </Variants>
       </>
     ),
@@ -688,6 +731,41 @@ export const specializedFixtures: Readonly<Record<string, ComponentFixture>> = {
                   meta: "grace · 14:20:03",
                   aside: "#4",
                   icon: <CircleCheck className="size-3.5" />,
+                },
+              ]}
+            />
+          </div>
+        </Variants>
+        <Variants title="Log entries with a tone" layout="stack">
+          <div className="w-full max-w-xl">
+            <C.Steps
+              label="Import history"
+              variant="log"
+              items={[
+                { id: "upload", title: "Uploaded rows.csv", meta: "ada · 09:12:04", aside: "#1" },
+                {
+                  id: "validate",
+                  title: "Validating 1,204 rows",
+                  meta: "started 09:12:05",
+                  status: "current",
+                  statusLabel: "still running",
+                  tone: "success",
+                  aside: "#2",
+                },
+                {
+                  id: "mapping",
+                  title: "Column mapping needs a fix",
+                  description: "Two columns have no target.",
+                  statusLabel: "stuck",
+                  tone: "warning",
+                  aside: "#3",
+                },
+                {
+                  id: "failed",
+                  title: "Import of rows 900–950 failed",
+                  status: "error",
+                  tone: "error",
+                  aside: "#4",
                 },
               ]}
             />

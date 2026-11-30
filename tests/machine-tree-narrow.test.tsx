@@ -90,7 +90,7 @@ const doc: MachineDocument = {
       transitions: [
         { id: "paid", sourceId: "trial", targetId: "paying", event: "PAID" },
         { id: "big", sourceId: "trial", targetId: "sales_call", event: "BIG_ACCOUNT" },
-        { id: "lapse", sourceId: "trial", targetId: "expired", event: "after 14d" },
+        { id: "lapse", sourceId: "trial", targetId: "expired", after: "14d" },
         { id: "closed", sourceId: "sales_call", targetId: "paying", event: "CLOSED" },
         { id: "cancel", sourceId: "paying", targetId: "cancelled", event: "CANCEL" },
       ],

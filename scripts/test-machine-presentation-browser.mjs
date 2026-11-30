@@ -7,8 +7,9 @@
 // React Flow credit either, at desktop or phone width. In both, a graph box draws no "STATE" or
 // "FINAL"; a state with metadata draws its kind's icon, name and summary in Machine Tree's tint.
 // The inspector's state list and the phone's peek bar follow the same rule, and no compound box
-// draws "COMPOUND". Two graphs (or two trees) on one page repeat no element id, and each graph's
-// arrows end in its own arrowheads.
+// draws "COMPOUND". A state an inspection observes draws the observation's status beside its name.
+// Two graphs (or two trees) on one page repeat no element id, and each graph's arrows end in its own
+// arrowheads.
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -610,7 +611,7 @@ try {
         );
         check(
           `${at}: accessible names still say what each node is`,
-          review?.label === "Human review, state, Ask: the on-call lead approves, 1 outgoing" &&
+          review?.label === "Human review, state, Ask: the on-call lead approves, 2 outgoing" &&
             /^Classifying, state, Agent: a mock agent rates the report, /.test(
               triage?.label ?? "",
             ) &&
@@ -621,6 +622,110 @@ try {
         await page
           .locator(view)
           .screenshot({ path: resolve(artifacts, `kinds-${chrome}-${width}-${scheme}.png`) });
+        await page.close();
+      }
+  /*
+   * The observed state's word, on Studio's synthetic run (`?inspect=1`): an observation with status
+   * "waiting" marks Awaiting approval and Queued for dispatch, two parallel leaves. Each draws
+   * WAITING beside its name, inside its header, in its live name's colour, with `data-status`; no
+   * other box draws a word; each accessible name says "active, waiting"; and a picture's description
+   * says where the run is.
+   */
+  for (const chrome of ["full", "none"])
+    for (const scheme of ["light", "dark"])
+      for (const width of [1280, 375]) {
+        const page = await browser.newPage({
+          viewport: { width, height: 900 },
+          colorScheme: scheme,
+          reducedMotion: "reduce",
+        });
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+        const at = `running word, chrome=${chrome}, ${width}px ${scheme}`;
+        const view =
+          chrome === "none"
+            ? '[data-slot="machine-graph"][data-chrome="none"]'
+            : '[data-slot="machine-graph"]:not([data-chrome])';
+        await page.goto(
+          `${base}?inspect=1${chrome === "none" ? "&chrome=none" : ""}#/machine-graph`,
+        );
+        await page.locator(`${view} .react-flow__node[data-id="waiting"]`).waitFor();
+        await settled(page, `${view} .react-flow__viewport`);
+        const seen = await page.evaluate((v) => {
+          const root = document.querySelector(v);
+          const boxes = [...root.querySelectorAll(".react-flow__node")]
+            .filter((node) => node.getAttribute("aria-label"))
+            .map((node) => {
+              const word = node.querySelector("[data-status]");
+              const name = node.querySelector("span[title]");
+              const outer = node.getBoundingClientRect();
+              const rect = word?.getBoundingClientRect();
+              const head = word?.parentElement.getBoundingClientRect();
+              return {
+                id: node.dataset.id,
+                label: node.getAttribute("aria-label"),
+                status: word?.dataset.status ?? null,
+                // innerText applies text-transform: the word as drawn.
+                drawn: word?.innerText ?? null,
+                colour: word ? getComputedStyle(word).color : null,
+                nameColour: name ? getComputedStyle(name).color : null,
+                inside:
+                  !rect ||
+                  (rect.left >= outer.left - 0.5 &&
+                    rect.right <= outer.right + 0.5 &&
+                    rect.top >= head.top - 0.5 &&
+                    rect.bottom <= head.bottom + 0.5),
+              };
+            });
+          const described = root.getAttribute("aria-describedby");
+          return {
+            boxes,
+            description: described ? document.getElementById(described)?.textContent : null,
+          };
+        }, view);
+        const byId = Object.fromEntries(seen.boxes.map((box) => [box.id, box]));
+        const live = ["waiting", "queued"].map((id) => byId[id]);
+        check(
+          `${at}: Awaiting approval and Queued for dispatch draw WAITING beside their names`,
+          live.every((box) => box?.status === "waiting" && box.drawn === "WAITING"),
+          live,
+        );
+        check(
+          `${at}: no other box draws a status word`,
+          seen.boxes.filter((box) => box.status).length === 2,
+          seen.boxes.filter((box) => box.status).map((box) => box.id),
+        );
+        check(
+          `${at}: the word sits in its box's header`,
+          live.every((box) => box?.inside),
+          live,
+        );
+        check(
+          `${at}: the word takes the live name's colour`,
+          live.every((box) => box?.colour && box.colour === box.nameColour),
+          live.map((box) => [box?.colour, box?.nameColour]),
+        );
+        check(
+          `${at}: the accessible names say active and waiting`,
+          byId.waiting?.label ===
+            "Awaiting approval, state, approval, active, waiting, 1 outgoing, in Review" &&
+            /^Queued for dispatch, state, invoke, active, waiting, /.test(
+              byId.queued?.label ?? "",
+            ) &&
+            !/active/.test(byId.review?.label ?? ""),
+          seen.boxes.map((box) => box.label),
+        );
+        if (chrome === "none")
+          check(
+            `${at}: the description says where the run is`,
+            / Now in Awaiting approval and Queued for dispatch: waiting\.$/.test(
+              seen.description ?? "",
+            ),
+            seen.description,
+          );
+        await page
+          .locator(view)
+          .screenshot({ path: resolve(artifacts, `running-${chrome}-${width}-${scheme}.png`) });
         await page.close();
       }
   /*
@@ -746,6 +851,152 @@ try {
       await page.screenshot({ path: resolve(artifacts, "peek-bar-375-light.png") });
     await page.close();
   }
+  /*
+   * A timed transition, on the incident example (Human review → Investigating, `after: "30m"`):
+   * its arrow is dashed, its chip draws the timer icon before "after 30m", both carry
+   * data-timed="30m", and its name says "after 30 minutes". Full view at 1280 and 375, light and
+   * dark; the chromeless description says it too; the inspector shows the delay in its After field.
+   */
+  for (const scheme of ["light", "dark"])
+    for (const width of [1280, 375]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        colorScheme: scheme,
+        reducedMotion: "reduce",
+      });
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+      const at = `timed transition, ${width}px ${scheme}`;
+      const view = '[data-slot="machine-graph"]:not([data-chrome])';
+      await page.goto(`${base}?machine=incident#/machine-graph`);
+      await page.locator(`${view} .react-flow__node[data-id="incident-review"]`).waitFor();
+      await settled(page, `${view} .react-flow__viewport`);
+      const timed = await page.evaluate((v) => {
+        const root = document.querySelector(v);
+        const edge = root.querySelector('.react-flow__edge[data-id="incident-unanswered"]');
+        const path = edge?.querySelector("path[data-timed]");
+        const chip = root.querySelector('[data-mv-chip="incident-unanswered"]');
+        const plain = root.querySelector('.react-flow__edge[data-id="incident-approved"]');
+        const icon = chip?.querySelector("svg");
+        return {
+          edge: edge?.getAttribute("data-timed") ?? null,
+          name: edge?.getAttribute("aria-label") ?? null,
+          dash: path ? getComputedStyle(path).strokeDasharray : null,
+          chip: chip?.getAttribute("data-timed") ?? null,
+          chipText: chip?.innerText.replace(/\s+/g, " ").trim() ?? null,
+          chipName: chip?.getAttribute("aria-label") ?? null,
+          clock: !!icon?.classList.contains("lucide-clock"),
+          iconFirst: !!icon && chip.firstElementChild === icon,
+          plainTimed: plain?.hasAttribute("data-timed") ?? null,
+          plainDashed: plain
+            ? [...plain.querySelectorAll("path")].some(
+                (p) => getComputedStyle(p).strokeDasharray !== "none",
+              )
+            : null,
+        };
+      }, view);
+      check(
+        `${at}: the edge and its chip carry data-timed="30m"; no other edge does`,
+        timed.edge === "30m" && timed.chip === "30m" && timed.plainTimed === false,
+        timed,
+      );
+      check(
+        `${at}: the arrow is dashed; an event arrow is not`,
+        /^7(px)?,? 3(px)?$/.test(timed.dash ?? "") && timed.plainDashed === false,
+        timed,
+      );
+      check(
+        `${at}: the chip draws the timer icon, then "after 30m"`,
+        timed.clock && timed.iconFirst && timed.chipText === "after 30m",
+        timed,
+      );
+      check(
+        `${at}: the edge and the chip say "after 30 minutes"`,
+        timed.name === "after 30 minutes: Human review to Investigating" &&
+          timed.chipName === "Select transition after 30 minutes",
+        timed,
+      );
+      await page
+        .locator(view)
+        .screenshot({ path: resolve(artifacts, `timed-${width}-${scheme}.png`) });
+      if (width === 1280 && scheme === "light") {
+        // Selecting the chip opens it in the inspector: the delay in its own After field.
+        await page.locator(`${view} [data-mv-chip="incident-unanswered"]`).dispatchEvent("click");
+        const inspector = `${view} [data-slot=machine-inspector]`;
+        const after = page.locator(inspector).getByLabel("After", { exact: true });
+        await after.waitFor();
+        const fields = {
+          after: await after.inputValue(),
+          event: await page.locator(inspector).getByLabel("Event", { exact: true }).inputValue(),
+          placeholder: await page
+            .locator(inspector)
+            .getByLabel("Event", { exact: true })
+            .getAttribute("placeholder"),
+        };
+        check(
+          "timed transition, inspector: After shows 30m; Event is empty and says it fires on after 30m",
+          fields.after === "30m" && fields.event === "" && fields.placeholder === "after 30m",
+          fields,
+        );
+        await page
+          .locator(inspector)
+          .screenshot({ path: resolve(artifacts, "timed-inspector-1280-light.png") });
+      }
+      await page.close();
+    }
+  {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    const view = '[data-slot="machine-graph"][data-chrome="none"]';
+    await page.goto(`${base}?machine=incident&chrome=none#/machine-graph`);
+    await page.locator(`${view} .react-flow__node[data-id="incident-review"]`).waitFor();
+    const description = await page.evaluate((v) => {
+      const root = document.querySelector(v);
+      return document.getElementById(root.getAttribute("aria-describedby"))?.textContent ?? "";
+    }, view);
+    check(
+      'timed transition, chrome=none: the description says "after 30 minutes from Human review to Investigating"',
+      description.includes("after 30 minutes from Human review to Investigating") &&
+        !/\balways from Human review\b/.test(description),
+      description,
+    );
+    await page.close();
+  }
+  // Machine Tree reads the same field: the trial's "after 14d" route draws the same timer icon.
+  {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`${base}?machine=trial#/machine-tree`);
+    const tree = '[data-slot="machine-tree"]:not([data-chrome])';
+    await page.locator(`${tree} [data-timed]`).first().waitFor();
+    const route = await page.evaluate((t) => {
+      const pill = document.querySelector(`${t} [data-timed]`);
+      const item = pill?.closest("[data-mt-item]");
+      return {
+        timed: pill?.getAttribute("data-timed"),
+        text: pill?.innerText.replace(/\s+/g, " ").trim(),
+        clock: !!pill?.querySelector("svg.lucide-clock"),
+        name: item?.getAttribute("aria-label") ?? "",
+      };
+    }, tree);
+    check(
+      'timed route, tree: the timer icon, "after 14d", and "after 14 days" to a screen reader',
+      route.timed === "14d" &&
+        route.text === "after 14d" &&
+        route.clock &&
+        route.name.startsWith("after 14 days, to Expired"),
+      route,
+    );
+    await page.locator(tree).screenshot({ path: resolve(artifacts, "timed-tree-1280-light.png") });
+    await page.close();
+  }
+
   // The support example: a compound box draws no COMPOUND.
   {
     const page = await browser.newPage({

@@ -287,6 +287,12 @@ a `title` (any React content) and an optional `description`, plus these optional
 - `meta`: a muted line under the description, such as who acted and when.
 - `aside`: trailing content at the inline end of the row, such as a sequence number,
   in tabular numerals.
+- `tone`: a status colour for the marker, `"neutral"`, `"info"`, `"success"`,
+  `"warning"` or `"error"` (Badge's tones), set as `data-tone`. The border and symbol
+  take the tone, the fill a tint of it; the item keeps its state and shape, so a log
+  entry still running reads `"success"` and one that is stuck `"warning"` beside
+  complete entries. Pair it with a `statusLabel` so the meaning isn't colour alone. A
+  `data-tone` a theme styles itself keeps the theme's look.
 
 `variant="log"` draws a read-only history of entries. It renders a `role="log"` region
 named by `label` around the ordered list (ARIA doesn't allow `role="log"` on `<ol>`
@@ -665,8 +671,16 @@ still announces "Slide 2 of 3".
 each "…" gap is a button that opens a field for typing the exact page; in `compact`
 mode the "Page 2 of 12" readout does the same. `jumpLabel` and `goLabel` name that
 field and its button. `Timer` supports
-start, pause and reset. `Clipboard` handles explicit copying. `DownloadTrigger`
-provides a validated download link. `QrCode` renders an encoded SVG.
+start, pause and reset. `DownloadTrigger` provides a validated download link.
+`QrCode` renders an encoded SVG.
+
+`Clipboard` handles explicit copying: `value`, a visible `label` (or `iconOnly`, where
+`label` names the button) and `copiedLabel`. When several buttons share one label, such as
+a row of "Copy SVG" buttons, `accessibleLabel` names each one apart; start it with the
+visible label so speech input still finds the button. When the browser refuses the
+copy, the status says `failedLabel` (default "Copy failed"), `onError` gets the error,
+and `fallback`, a function returning the element that shows the value, has that
+element's text selected so the reader can copy it by hand, as `CommandLine` does.
 
 ## Code
 
@@ -697,6 +711,12 @@ action renders disabled in server markup and becomes active after hydration.
 `Terminal` takes a transcript as text. A line that starts with the prompt and a
 space (`$ ` by default, or `prompt`) is something the reader types; every other
 line is output. That string form renders exactly as it always has.
+
+Long lines wrap with a hanging indent. A theme that sets the transcript to scroll
+sideways instead (`white-space: pre` and `overflow-x: auto` on `.fux-terminal-pre`)
+keeps it reachable: while it overflows, the transcript is a tab stop, a region
+named by `title` (or "Terminal"), so the arrow keys scroll it. One that fits adds
+nothing to the tab order, and server markup is the fitting case.
 
 To style text inside a line, pass one entry per line instead. A line is a string
 or a list of segments, `{ text, tone, decorative }`:

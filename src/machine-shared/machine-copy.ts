@@ -17,7 +17,12 @@
  * document's own identifiers ("guard approved is false", not 'Guard “approved” is false').
  */
 
-import type { MachineGraph, MachineTransition } from "../core/index.js";
+import {
+  machineTransitionEvent,
+  spokenMachineTransitionTrigger,
+  type MachineGraph,
+  type MachineTransition,
+} from "../core/index.js";
 
 /** "1 state", "2 states"; `many` for irregular plurals ("1 entry", "2 entries"). */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -38,7 +43,7 @@ export const countStates = (graph: MachineGraph) =>
 export const countTransitions = (graph: MachineGraph) => readerTransitions(graph).length;
 const readerTransitions = (graph: MachineGraph): readonly MachineTransition[] => {
   const pseudo = new Set(graph.nodes.filter((n) => n.kind === "initial").map((n) => n.id));
-  return graph.transitions.filter((t) => !(pseudo.has(t.sourceId) && !t.event));
+  return graph.transitions.filter((t) => !(pseudo.has(t.sourceId) && !machineTransitionEvent(t)));
 };
 
 /** How many states and transitions `describeMachine` names before it says "and N more". */
@@ -46,7 +51,8 @@ const DESCRIBED = 40;
 
 /**
  * A machine in words, for a picture of it that has no other text equivalent (`chrome="none"`):
- * its states, then each transition as "EVENT [guard] from Source to Target". Bounded: past 40 of
+ * its states, then each transition as "EVENT [guard] from Source to Target" (a timed one as
+ * "after 24 hours [guard] from Source to Target"). Bounded: past 40 of
  * either it says how many more there are. Counted the way the status bar counts.
  */
 export function describeMachine(graph: MachineGraph): string {
@@ -58,7 +64,7 @@ export function describeMachine(graph: MachineGraph): string {
       ? [...items.slice(0, DESCRIBED), `${items.length - DESCRIBED} more`]
       : items;
   const route = (t: MachineTransition) =>
-    `${t.event || "always"}${t.guard ? ` [${t.guard}]` : ""} from ${names.get(t.sourceId) ?? t.sourceId} to ${names.get(t.targetId) ?? t.targetId}`;
+    `${spokenMachineTransitionTrigger(t) || "always"}${t.guard ? ` [${t.guard}]` : ""} from ${names.get(t.sourceId) ?? t.sourceId} to ${names.get(t.targetId) ?? t.targetId}`;
   return [
     states.length
       ? `${plural(states.length, "state")}: ${listOf(some(states.map((n) => n.label)))}.`
@@ -93,6 +99,14 @@ export function describeSend(event: string, leaves: readonly string[], done = fa
 /** An event the run refused, with why: `describeBlocked("DECIDE", guardIsFalse("approved"))`. */
 export function describeBlocked(event: string, reason: string): string {
   return `${event} blocked — ${reason}`;
+}
+
+/**
+ * Where an inspected run is, for a picture's description: the observed leaves, then the
+ * observation's own status when it has one. "Now in Draft: running."
+ */
+export function describeObserved(leaves: readonly string[], status?: string): string {
+  return `Now in ${where(leaves)}${status ? `: ${status}` : ""}.`;
 }
 
 /** The reason half of a blocked sentence for a guard that returned anything but `true`. */

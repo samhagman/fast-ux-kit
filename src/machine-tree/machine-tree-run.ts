@@ -5,6 +5,7 @@
  */
 import * as React from "react";
 import {
+  machineTransitionEvent,
   machineTreeAncestors,
   type MachineEvent,
   type MachineScenario,
@@ -150,8 +151,8 @@ export function useSimulationController(
         ? [
             ...new Set(
               rootGraph.transitions
-                .filter((t) => t.event && sim.candidates.enabled.has(t.id))
-                .map((t) => t.event!),
+                .filter((t) => machineTransitionEvent(t) && sim.candidates.enabled.has(t.id))
+                .map(machineTransitionEvent),
             ),
           ]
         : [],
@@ -403,8 +404,9 @@ export function useSimulationController(
     nav.select(id);
     if (!state || !row.transition) return;
     const t = row.transition;
-    if (state === "enabled" && t.event) {
-      if (sendEvent(t.event)?.changed) lastSend.current = { id, at: performance.now() };
+    const event = machineTransitionEvent(t);
+    if (state === "enabled" && event) {
+      if (sendEvent(event)?.changed) lastSend.current = { id, at: performance.now() };
     } else if (state === "blocked" || state === "inactive")
       tell(
         reasonOf(row, state, view),

@@ -123,7 +123,8 @@ function observed(id: string, sequence: number, approved = false): MachineInspec
     timestamp: 1793908800000 + sequence * 1000,
     committed: true,
     activeIds: ["processing", "review", approved ? "approved" : "waiting", "fulfilment", "queued"],
-    status: "active",
+    // The observation's own word: Machine Graph draws it beside each live state (WAITING).
+    status: "waiting",
     context: { destinationConfirmed: approved, order: { count: 3 } },
     contextReferences: {
       receipts: { label: "Archived receipts", bytes: 1048576, reference: "example:receipts" },
@@ -165,9 +166,12 @@ const initial: MachineInspectionSession = applyMachineInspectionUpdate(
 export function MachineObservationDemo({
   dir,
   view = "canvas",
+  chrome,
 }: {
   readonly dir?: "rtl" | "ltr";
   readonly view?: "canvas" | "tree";
+  /** `"none"`: the observed machine as a picture on a page (Machine Graph only). */
+  readonly chrome?: "none";
 }) {
   const [session, setSession] = React.useState(initial);
   const [reject, setReject] = React.useState(false);
@@ -334,7 +338,7 @@ export function MachineObservationDemo({
         {view === "tree" ? (
           <MachineTree {...demoProps} />
         ) : (
-          <MachineGraphView {...demoProps} readOnly />
+          <MachineGraphView {...demoProps} readOnly chrome={chrome} />
         )}
       </React.Suspense>
     </div>
