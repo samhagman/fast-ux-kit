@@ -58,9 +58,13 @@ default, `chrome="full"`, is the workspace.
 
 The outline is drawn at its own size, then scaled down to fit the box and
 centred in it, and refitted when the box resizes. It is never enlarged past its
-own size. In a box with a height, it fits both ways; with an auto height, the box
-takes the picture's height at the width's scale. The canvas measures itself as
-usual, so a box 520px wide or less stacks the alternatives first.
+own size. In a box with a height, it fits both ways. In a box with no set height
+(or one with room for the whole outline), only the width scales it, and the box
+takes the outline's height at that scale, growing and shrinking with it as
+containers fold and unfold. The canvas measures itself as usual, at the box's
+width whatever the scale, so a box 520px wide or less stacks the alternatives
+first. The box must have a width of its own: in a box sized by its content
+(`width: fit-content`), the tree has no width to lay out in.
 
 It sits on the `--surface` colour, with no dot grid behind it. A container's
 chevron still folds and unfolds it, by click, tap, Enter or Space, and the

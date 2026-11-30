@@ -276,9 +276,17 @@ const CANVAS_DOTS = {
 /**
  * `chrome="none"`: the scale that fits the picture (`content`, at its own size) inside the box
  * (`box`), never above 1, refitted when either changes size. `null` until measured (and on the
- * server), when the picture is drawn at its own size. The wrapper takes the scaled size, so a box
- * with an auto height takes the picture's height: the box is then as tall as the picture at the
- * width's scale, which is a fixed point (one more measure finds the same scale).
+ * server), when the picture is drawn at its own size.
+ *
+ * The box's height is not read as it stands: in a box with no set height it is only the wrapper's
+ * last scaled height, so dividing by it returns the old scale and a picture that once shrank (a
+ * first measure in another layout, or a fold) could never grow back. Instead the wrapper is given
+ * the picture's own height for one synchronous measure. If the box makes room for it (an auto
+ * height, a min-height, or a fixed box that is tall enough), the height does not bind and only the
+ * width scales it. Otherwise the wrapper is given no height and what the box still measures is the
+ * height it has to offer. The wrapper's height is put back before anything paints. The width needs
+ * no such care: the canvas has inline-size containment (machine-tree.css), so its width is the
+ * box's, whatever the picture's scaled width, and a scale cannot narrow it into the stacked layout.
  */
 function useFitToBox(
   box: React.RefObject<HTMLElement | null>,
@@ -293,16 +301,23 @@ function useFitToBox(
   React.useLayoutEffect(() => {
     const outer = box.current;
     const inner = content.current;
-    if (!enabled || !outer || !inner) return;
+    const wrapper = inner?.parentElement;
+    if (!enabled || !outer || !inner || !wrapper) return;
     const measure = () => {
       const width = inner.offsetWidth;
       const height = inner.offsetHeight;
       if (!width || !height || !outer.clientWidth) return;
-      const scale = Math.min(
-        1,
-        outer.clientWidth / width,
-        outer.clientHeight ? outer.clientHeight / height : 1,
-      );
+      // The height the box offers: all of the picture's if it makes room for it, else what it has.
+      const saved = wrapper.style.height;
+      wrapper.style.height = `${height}px`;
+      let offered = outer.clientHeight >= height - 0.5 ? height : 0;
+      if (!offered) {
+        wrapper.style.height = "0px";
+        offered = outer.clientHeight;
+      }
+      wrapper.style.height = saved;
+      if (!offered) return;
+      const scale = Math.min(1, outer.clientWidth / width, offered / height);
       setFit((old) =>
         old && old.width === width && old.height === height && Math.abs(old.scale - scale) < 0.001
           ? old

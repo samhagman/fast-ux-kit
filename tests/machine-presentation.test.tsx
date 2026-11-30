@@ -15,7 +15,8 @@ const { TooltipProvider } = await import("../src/components/ui/tooltip.js");
  * checks that a phone-width box keeps the plain canvas (jsdom cannot run the phone shell).
  */
 let rootWidth = 1280;
-let canvas = { width: 1280, height: 720 };
+/** `height: "auto"`: a box with no set height, as tall as what is in it (the picture's wrapper). */
+let canvas: { width: number; height: number | "auto" } = { width: 1280, height: 720 };
 let content = { width: 800, height: 600 };
 const observers = new Set<FakeResizeObserver>();
 class FakeResizeObserver {
@@ -39,8 +40,14 @@ Object.defineProperty(window.Element.prototype, "getAnimations", {
 });
 for (const scope of [globalThis, window])
   Object.defineProperty(scope, "ResizeObserver", { value: FakeResizeObserver, configurable: true });
-const sized = (el: HTMLElement, key: "width" | "height") =>
-  el.hasAttribute("data-mt-canvas") ? canvas[key] : 0;
+const sized = (el: HTMLElement, key: "width" | "height") => {
+  if (!el.hasAttribute("data-mt-canvas")) return 0;
+  const size = canvas[key];
+  if (size !== "auto") return size;
+  // An auto-height box is as tall as the wrapper, or the picture's own height before it is sized.
+  const wrapper = el.querySelector<HTMLElement>("[data-mt-fit]")?.parentElement;
+  return wrapper?.style.height ? parseFloat(wrapper.style.height) : content.height;
+};
 Object.defineProperty(window.HTMLElement.prototype, "clientWidth", {
   configurable: true,
   get(this: HTMLElement) {
@@ -398,6 +405,24 @@ test("tree chrome=none: the whole machine is scaled to fit its box, centred, and
   await resize();
   assert.equal(fit.style.transform, "scale(1)", "never enlarged past its own size");
   assert.equal(fit.parentElement!.style.width, "800px");
+});
+
+test("tree chrome=none: in an auto-height box, scaled by width only, and it grows back", async () => {
+  canvas = { width: 400, height: "auto" };
+  // First laid out wide (800 × 600): half size by width, and the box takes the scaled height.
+  content = { width: 800, height: 600 };
+  const { container } = tree({ chrome: "none" });
+  await settle(2);
+  const fit = container.querySelector<HTMLElement>("[data-mt-fit]")!;
+  assert.equal(fit.style.transform, "scale(0.5)");
+  assert.equal(fit.parentElement!.style.height, "300px");
+  // Then narrower and taller (300 × 700, a stacked layout): it fits the width at its own size, so
+  // scale 1 and the box as tall as the outline, not held to the 300px it had.
+  content = { width: 300, height: 700 };
+  await resize();
+  assert.equal(fit.style.transform, "scale(1)");
+  assert.equal(fit.parentElement!.style.height, "700px");
+  assert.equal(fit.parentElement!.style.width, "300px");
 });
 
 test("tree chrome=none: a plain ground, with no dot grid behind the machine", async () => {

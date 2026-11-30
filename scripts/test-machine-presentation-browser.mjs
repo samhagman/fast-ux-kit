@@ -387,6 +387,108 @@ try {
         await page.close();
       }
 
+  /*
+   * A chromeless tree in a box with no height (a grid cell sized by its content): it is scaled by
+   * the box's width only, never by its own height, and the box takes the outline's height at that
+   * scale. The demo's fixed-height box is made auto-height before the app mounts, 410 px wide (the
+   * stacked, narrow layout) or the column's full width, so the first layout is already in that box.
+   */
+  for (const [name, boxWidth] of [
+    ["410px box", "410px"],
+    ["wide box", "auto"],
+  ])
+    for (const machine of ["release", "launch"]) {
+      const page = await browser.newPage({
+        viewport: { width: 1280, height: 900 },
+        reducedMotion: "reduce",
+      });
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript((width) => {
+        const style = document.createElement("style");
+        style.textContent = `[data-demo-presentation=tree] figure > div:first-child {
+          height: auto !important; width: ${width}; align-self: start; }`;
+        // As soon as <head> exists, before the page's (deferred) module script mounts the app, so
+        // its first layout is already in this box.
+        const watch = new MutationObserver(() => {
+          if (!document.head) return;
+          document.head.append(style);
+          watch.disconnect();
+        });
+        watch.observe(document, { childList: true, subtree: true });
+      }, boxWidth);
+      const at = `auto-height ${name}, ${machine}`;
+      const tree = '[data-slot="machine-tree"][data-chrome="none"]';
+      await page.goto(`${base}?chrome=none&machine=${machine}#/machine-tree`);
+      await page.locator(`${tree} [data-mt-fit]`).waitFor();
+      await settled(page, `${tree} [data-mt-fit]`);
+      const measureAuto = () =>
+        page.evaluate((t) => {
+          const root = document.querySelector(t);
+          const box = root.parentElement;
+          const canvas = root.querySelector("[data-mt-canvas]");
+          const fit = root.querySelector("[data-mt-fit]");
+          return {
+            boxWidth: Math.round(box.getBoundingClientRect().width),
+            boxHeight: Math.round(box.getBoundingClientRect().height),
+            canvasWidth: canvas.clientWidth,
+            canvasHeight: canvas.clientHeight,
+            naturalWidth: fit.offsetWidth,
+            naturalHeight: fit.offsetHeight,
+            scale: new DOMMatrix(getComputedStyle(fit).transform).a,
+          };
+        }, tree);
+      const fitsWidthOnly = (m) => {
+        const expected = Math.min(1, m.canvasWidth / m.naturalWidth);
+        return (
+          Math.abs(m.scale - expected) < 0.005 &&
+          Math.abs(m.canvasHeight - m.naturalHeight * m.scale) <= 2 &&
+          // The canvas is laid out at the box's width (less the root's 1px borders), not the picture's.
+          Math.abs(m.canvasWidth - (m.boxWidth - 2)) <= 1
+        );
+      };
+      const first = await measureAuto();
+      check(
+        `${at}: scaled by width only, and the box takes the outline's height`,
+        fitsWidthOnly(first),
+        first,
+      );
+      // Release's outline is under 408px wide, so in either box it is drawn at its own size.
+      if (machine === "release")
+        check(
+          `${at}: the outline fits the width at its own size (scale 1)`,
+          first.scale === 1,
+          first,
+        );
+      check(
+        `${at}: the outline is whole in its box`,
+        centred(await placement(page, tree, `${tree} [data-mt-fit]`), 0),
+      );
+      await page.screenshot({
+        path: resolve(artifacts, `auto-height-${machine}-${name.split(" ")[0]}.png`),
+        fullPage: true,
+      });
+      if (machine === "launch") {
+        // Folding shrinks the outline and the box with it; unfolding grows both back.
+        await page.getByRole("button", { name: "Fold Preparing" }).click();
+        await settled(page, `${tree} [data-mt-fit]`);
+        const folded = await measureAuto();
+        check(
+          `${at}: after a fold, still by width only, the box as tall as the outline`,
+          fitsWidthOnly(folded) && folded.naturalHeight < first.naturalHeight,
+          folded,
+        );
+        await page.getByRole("button", { name: "Unfold Preparing" }).click();
+        await settled(page, `${tree} [data-mt-fit]`);
+        const unfolded = await measureAuto();
+        check(
+          `${at}: unfolding grows the box back to the outline's full height`,
+          fitsWidthOnly(unfolded) && Math.abs(unfolded.canvasHeight - first.canvasHeight) <= 2,
+          unfolded,
+        );
+      }
+      await page.close();
+    }
+
   // Control: the full view does capture the wheel (it zooms), so the checks above are not vacuous.
   const page = await browser.newPage({
     viewport: { width: 1280, height: 900 },
