@@ -780,10 +780,22 @@ for (const entry of componentManifest) {
 | `ContextMenu`  | Navigation | `@samhagman/fast-ux-kit/components/ui/context-menu`  |
 | `Command`      | Navigation | `@samhagman/fast-ux-kit/components/ui/command`       |
 
+`Command` matches fuzzily and shows the best match first. The letters typed must
+appear in order in an item's text, its `value` or its `keywords`; words typed apart
+may match in different ones, so "sdt" finds "Switch to dark theme". Letters that
+sit together, start a word or come early score higher. Items rank within their
+group, groups rank by their best item, and the first item is highlighted; the
+arrow keys follow that order. The scoring is
+[fuzzysort](https://github.com/farzher/fuzzysort). `filter(value, search,
+keywords)` replaces it: return 0 to hide an item, and a higher number to rank it
+higher. `shouldFilter={false}` turns both off, for a list you filter yourself.
+
 While a query narrows a `Command`, a `CommandGroup` with no matching item hides,
-heading and all, and a `CommandSeparator` shows only while an item still shows on
-each side of it. `alwaysRender` keeps a separator, and a `forceMount` item keeps
-its group.
+heading and all, and a `CommandSeparator` shows only between two groups that
+still show. `alwaysRender` keeps a separator, and a `forceMount` item keeps its
+group. The ranked order is shown with CSS `order`, so `CommandList` is a flex
+column. While a query ranks the list, its other children (`CommandEmpty`, a note)
+stay above the groups and items.
 
 `Menu` covers a plain list of actions; `DropdownMenu` adds checkbox and radio
 items, submenus and your own trigger. For a labeled input with an icon or a unit,

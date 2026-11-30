@@ -14,7 +14,11 @@ imports every entry from its import path in the packed package.
 the page's scroll position alone. `tests/command-groups.test.tsx` checks that a
 group with no matching item hides with its heading, that a separator shows only
 between items that still show (or with `alwaysRender`), and that `forceMount`
-and `shouldFilter={false}` keep their groups.
+and `shouldFilter={false}` keep their groups. `tests/command-fuzzy.test.tsx`
+checks fuzzy matching across text, value and keywords, best-first order within and
+among groups, word starts beating letters inside a word, the arrow keys following
+the ranked order, one separator between each pair of groups that show, the source
+order coming back on clearing, and a `filter` prop's scores deciding instead.
 
 ## Executable coverage
 
