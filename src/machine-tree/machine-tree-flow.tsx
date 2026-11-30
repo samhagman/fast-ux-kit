@@ -16,6 +16,7 @@ import type {
   MachineFlowStep,
   MachineTreeRow,
 } from "../core/index.js";
+import { machineTransitionTrigger } from "../core/index.js";
 import { Button } from "../components/ui/button.js";
 import { cn } from "../lib/utils.js";
 import { StateCell } from "./machine-tree-canvas.js";
@@ -242,7 +243,8 @@ export const landingWords = (landing: MachineFlowLanding) => LANDING[landing].wo
 
 /* ───────────────────────────── routes from inside a box ───────────────────────────── */
 
-const eventOf = (row: MachineTreeRow | undefined) => row?.transition?.event || "automatic";
+const eventOf = (row: MachineTreeRow | undefined) =>
+  (row?.transition && machineTransitionTrigger(row.transition)) || "automatic";
 /** The states inside `box` that can hold the run. */
 function leavesOf(
   box: MachineTreeRow,

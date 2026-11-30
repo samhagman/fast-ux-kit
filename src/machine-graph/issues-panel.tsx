@@ -1,4 +1,5 @@
 import { AlertTriangle, CircleAlert, CircleCheck } from "lucide-react";
+import { machineTransitionTrigger } from "../core/index.js";
 import { useMachine } from "./machine-context.js";
 
 /** Issues tab: validation errors and warnings; a row selects (and reveals) what it is about. */
@@ -14,7 +15,7 @@ export function IssuesPanel() {
     if (issue.nodeId) return mv.graph.nodes.find((n) => n.id === issue.nodeId)?.label;
     if (issue.transitionId) {
       const t = mv.graph.transitions.find((x) => x.id === issue.transitionId);
-      return t ? `${t.event || "always"}` : undefined;
+      return t ? machineTransitionTrigger(t) || "always" : undefined;
     }
     return mv.graph.label;
   };

@@ -17,6 +17,10 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  isTimedMachineTransition,
+  machineTransitionEvent,
+  machineTransitionTrigger,
+  spokenMachineTransitionTrigger,
   type MachineFlow,
   type MachineFlowLanding,
   type MachineFlowRoute,
@@ -64,7 +68,7 @@ import {
 } from "./machine-tree-flow.js";
 import { useModKey } from "../lib/platform.js";
 import { simStateOf, type SimState } from "../machine-shared/machine-sim.js";
-import { MachineMetaBrief, metaText } from "../machine-shared/machine-meta.js";
+import { MachineMetaBrief, MachineTimerIcon, metaText } from "../machine-shared/machine-meta.js";
 
 /** The scrollable dot-grid canvas holding the tree, the truncation notice and the replay cue. */
 export function MachineTreeCanvas() {
@@ -1545,13 +1549,17 @@ export const RouteRow = React.memo(function RouteRow({
   // An errored run dims nothing (its states keep design colours too).
   const inactive = state === "inactive" && !taken && sim.live;
   const recede = inactive || (searching && row.context && !(flags & FLAG.spotlight));
-  const event = t.event || "";
+  // The event that fires it ("after 24h" for a timed route with no event of its own); what the pill
+  // shows ("EXPIRED after 24h" when it has both); and what a screen reader hears ("after 24 hours").
+  const event = machineTransitionEvent(t);
+  const trigger = machineTransitionTrigger(t);
+  const timed = isTimedMachineTransition(t) ? t.after!.trim() : undefined;
   const targetLabel = target?.label ?? t.targetId;
   const quiet = landing === "next" && exact === true && !!target;
   const matchedVia = searching
     ? hiddenMatch(
         row,
-        [event || "automatic", t.guard, targetLabel, t.actions?.join(", ")],
+        [trigger || "automatic", t.guard, targetLabel, t.actions?.join(", ")],
         query,
         rows,
       )
@@ -1565,7 +1573,7 @@ export const RouteRow = React.memo(function RouteRow({
   // The focused route also says where it would go (the dry run is computed for that one row only).
   const preview = canPreview && flags & FLAG.stop ? sim.previewOf(event) : undefined;
   const label = [
-    event ? `${event}` : "Automatic transition",
+    event ? spokenMachineTransitionTrigger(t) : "Automatic transition",
     t.guard ? `guard ${t.guard}` : "",
     `to ${targetLabel}${target ? "" : " (missing)"}`,
     row.recovered ? "source state missing" : "",
@@ -1575,7 +1583,7 @@ export const RouteRow = React.memo(function RouteRow({
       : "",
     // Only a blocked route says why in its name, without repeating the event ("blocked: guard ready is
     // false"); an inactive one is just aria-disabled (Enter explains).
-    blocked ? `blocked: ${shortReason(reason, t.event)}` : "",
+    blocked ? `blocked: ${shortReason(reason, event)}` : "",
     blocked && sim.fixes.has(t.id) ? `fix: send with ${sim.fixes.get(t.id)![0]!.label}` : "",
     taken ? "just taken" : "",
     // Transition-level diagnostics (a missing target, a nested transition) are named like a state's.
@@ -1592,6 +1600,7 @@ export const RouteRow = React.memo(function RouteRow({
   const pill = (
     <span
       ref={pillRef}
+      data-timed={timed}
       className={cn(
         "flex items-center gap-1 rounded-[5px] border px-1.5 font-semibold transition-colors",
         !event && "font-normal text-muted-foreground italic",
@@ -1612,8 +1621,12 @@ export const RouteRow = React.memo(function RouteRow({
         <span aria-hidden className="size-2.5 shrink-0" />
       )}
       {!event && <FastForward aria-hidden className="size-2.5 rtl:-scale-x-100" />}
+      {/* The timer icon Machine Graph's chip draws before a delay (and the meta icon `timer`). */}
+      {timed && <MachineTimerIcon aria-hidden className="size-2.5 shrink-0" />}
       {/* One inline run: the pill is a flex row, so bare text + <mark> fragments would each get the gap. */}
-      <span className="whitespace-nowrap">{event ? <Highlight text={event} /> : "automatic"}</span>
+      <span className="whitespace-nowrap">
+        {trigger ? <Highlight text={trigger} /> : "automatic"}
+      </span>
     </span>
   );
   const tip =

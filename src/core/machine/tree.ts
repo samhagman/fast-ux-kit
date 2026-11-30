@@ -1,4 +1,5 @@
 import type { MachineDocument, MachineGraph, MachineNode, MachineTransition } from "./types.js";
+import { machineTransitionTrigger } from "./timed.js";
 
 export type MachineTreeRowKind = "machine" | "node" | "transition";
 export interface MachineTreeActiveStates {
@@ -341,7 +342,7 @@ export function buildMachineTree(
         kind: "transition",
         machineId: graph.id,
         elementId: transition.id,
-        label: transition.event || "Automatic transition",
+        label: machineTransitionTrigger(transition) || "Automatic transition",
         graph,
         transition,
         parentId: validSource?.id ?? root.id,

@@ -18,7 +18,13 @@ import {
 // reconnect anchors sit where the ROUTED path ends, not at the handle positions.
 import { XYHandle } from "@xyflow/system";
 import { Ban, Play, Zap } from "lucide-react";
-import type { MachineTransition } from "../core/index.js";
+import {
+  isTimedMachineTransition,
+  machineTransitionEvent,
+  machineTransitionTrigger,
+  type MachineTransition,
+} from "../core/index.js";
+import { MachineTimerIcon } from "../machine-shared/machine-meta.js";
 import { cn } from "../lib/utils.js";
 import { ease, motionTokens } from "../lib/motion.js";
 import { Kbd } from "../components/ui/kbd.js";
@@ -28,7 +34,9 @@ import { Popover, PopoverAnchor, PopoverContent } from "../components/ui/popover
 import {
   HEADER,
   LABEL_MAX,
+  chipWidth,
   roundedPath,
+  spokenTransitionLabel,
   transitionLabel,
   type ChipFit,
   type LaidOutEdge,
@@ -67,6 +75,13 @@ export const EdgeEnvContext = React.createContext<EdgeEnv>({
   reconnectable: false,
   reconnect: () => {},
 });
+
+/**
+ * `data-timed` on a timed transition's edge, path and chip: its delay as written ("24h"), so a
+ * theme can style timed transitions (`[data-timed]`) or one delay. Absent on any other transition.
+ */
+export const timedAttribute = (transition: MachineTransition | undefined) =>
+  transition && isTimedMachineTransition(transition) ? transition.after!.trim() : undefined;
 
 /* ───────────────────────────── Path motion ───────────────────────────── */
 
@@ -219,7 +234,7 @@ export function TransitionEdge({
       obstacles.push(contains(r, innerRect) ? { ...r, height: HEADER } : r);
     }
     const labelWidth = transition
-      ? Math.min(LABEL_MAX, transitionLabel(transition).length * 6.7 + 18)
+      ? chipWidth(transitionLabel(transition), isTimedMachineTransition(transition))
       : 0;
     [path, labelX, labelY] = nestedPath(
       outerRect,
@@ -322,7 +337,15 @@ export function TransitionEdge({
         transition={motionTokens.base}
         markerEnd={`url(#${taken || enabled ? env.arrowSignal : env.arrow})`}
         ghostStroke={stroke}
-        strokeDasharray={transition?.event ? undefined : "4 3"}
+        // An automatic transition is short dashes; a timed one long dashes (theme: `[data-timed]`).
+        strokeDasharray={
+          transition && isTimedMachineTransition(transition)
+            ? "7 3"
+            : transition?.event
+              ? undefined
+              : "4 3"
+        }
+        data-timed={timedAttribute(transition)}
       />
       {taken && (
         <path
@@ -630,7 +653,10 @@ function EdgeChip({
   // The popover belongs to the transition, not to the chip's current variant: it stays open
   // while the payload flips the guard (blocked ↔ enabled) and closes only on send or dismiss.
   const [open, setOpen] = React.useState(false);
-  const guarded = simulating && !!transition.guard && !!transition.event && (enabled || blocked);
+  // The event that fires it: its own, or "after 24h" for a timed one; "" only when automatic.
+  const event = machineTransitionEvent(transition);
+  const timed = timedAttribute(transition);
+  const guarded = simulating && !!transition.guard && !!event && (enabled || blocked);
   // Blocked for a bare click. Either a known input passes (offered) or none does right now.
   const guardedBlock = guarded && blocked;
   const refused = guardedBlock && !offered;
@@ -642,7 +668,8 @@ function EdgeChip({
   const head = (
     <>
       {enabled && !taken && <Play className="size-2.5 shrink-0 fill-current" />}
-      <span className="font-semibold">{transition.event || "always"}</span>
+      {timed && <MachineTimerIcon aria-hidden className="size-2.5 shrink-0" />}
+      <span className="font-semibold">{machineTransitionTrigger(transition) || "always"}</span>
       {transition.guard && fit !== "event" && (
         <span className={cn("shrink-0", meta)}>[{transition.guard}]</span>
       )}
@@ -654,15 +681,16 @@ function EdgeChip({
   const hidden =
     (fit === "event" && (!!transition.guard || !!transition.actions?.length)) ||
     (fit === "guard" && !!transition.actions?.length);
+  const spoken = spokenTransitionLabel(transition);
   const label = simulating
     ? offered
-      ? `${transition.event} needs an input. Opens the choices`
+      ? `${event} needs an input. Opens the choices`
       : enabled
-        ? `Send ${transitionLabel(transition)}`
+        ? `Send ${spoken}`
         : guardedBlock
-          ? `${transition.event} is blocked. Opens the choices`
-          : `${transitionLabel(transition)}, not available now`
-    : `Select transition ${transitionLabel(transition)}`;
+          ? `${event} is blocked. Opens the choices`
+          : `${spoken}, not available now`
+    : `Select transition ${spoken}`;
   return (
     <Popover open={open && guarded} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
@@ -670,19 +698,19 @@ function EdgeChip({
           ref={chipRef}
           type="button"
           data-mv-chip={id}
-          onPointerEnter={() => mv.previewEvent(transition.event ?? null)}
+          onPointerEnter={() => mv.previewEvent(event || null)}
           onPointerLeave={() => mv.previewEvent(null)}
-          onFocus={() => mv.previewEvent(transition.event ?? null)}
+          onFocus={() => mv.previewEvent(event || null)}
           onBlur={() => mv.previewEvent(null)}
           data-enabled={enabled || undefined}
+          data-timed={timed}
           data-sim={
             simulating && !enabled && !taken && !guardedBlock && !selected ? "inactive" : undefined
           }
-          onClick={(event) => {
-            event.stopPropagation();
+          onClick={(click) => {
+            click.stopPropagation();
             if (guardedBlock || open) return setOpen(!open);
-            if (simulating && (enabled || blocked) && transition.event)
-              mv.sendEvent(transition.event);
+            if (simulating && (enabled || blocked) && event) mv.sendEvent(event);
             else mv.setSelection({ type: "transition", id });
           }}
           style={{
@@ -743,7 +771,7 @@ function EdgeChip({
       </PopoverAnchor>
       {guarded && (
         <PayloadPopover
-          event={transition.event!}
+          event={event}
           guard={transition.guard!}
           onSent={() => setOpen(false)}
           onInteractOutside={(event) => {

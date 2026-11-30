@@ -205,7 +205,7 @@ const READ_ONLY_FIELD =
   "bg-transparent dark:bg-transparent border-hairline shadow-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:border-border cursor-text";
 /** "What this state means" is an invitation to type; a read-only view just says there is nothing. */
 const readOnlyEmpty = (placeholder: string) =>
-  /^(no |none|always)/i.test(placeholder) ? placeholder : "None";
+  /^(no |none|always|after )/i.test(placeholder) ? placeholder : "None";
 
 /**
  * A value shown, not edited (read-only views, Simulate): a focusable read-only input, so it is
