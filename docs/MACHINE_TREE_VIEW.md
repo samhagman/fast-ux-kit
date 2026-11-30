@@ -253,6 +253,28 @@ does not work out a kind from a state's name or its routes, so a state with no
 state's box ([What a box says](MACHINE_GRAPH.md#what-a-box-says)); the legacy
 `MachineTreeView` ignores it.
 
+### Timed routes
+
+A transition with `after` fires once its source state has been active that long
+([Document model](MACHINE_GRAPH.md#document-model)). Its route shows the timer icon (the
+one `meta.icon: "timer"` draws) and the delay as written, and says the delay in words:
+
+```ts
+{ id: "trial-lapse", sourceId: "trial", targetId: "expired", after: "14d" }
+```
+
+| Where             | What it shows                                                    |
+| ----------------- | ---------------------------------------------------------------- |
+| The route         | The timer icon, then `after 14d`; the pill carries `data-timed`  |
+| A screen reader   | "after 14 days, to Expired"                                      |
+| The details panel | The trigger with the icon, and `after` with the delay in words   |
+| Simulate          | The route is sent by the event `after 14d`, like any other event |
+
+A timed route is never "automatic". A document that wrote the delay as its event name
+(`event: "after 14d"`) still runs and reads as it did, but as an ordinary event: no icon,
+and the name is said as written. Machine Graph draws the same icon and words on the arrow's
+chip ([What an arrow says](MACHINE_GRAPH.md#what-an-arrow-says)).
+
 ### Comparing versions
 
 To show two versions of a machine side by side, draw each with its own tree and

@@ -7,6 +7,7 @@ import type {
   MachineTransition,
 } from "./types.js";
 import { sendMachineEvent } from "./runtime.js";
+import { machineTransitionEvent } from "./timed.js";
 
 /** Explain an opaque synchronous guard without guessing which payload fields it reads. */
 export function explainMachineTransition(
@@ -58,7 +59,10 @@ export function explainMachineEvent(
       ? "the simulation has an error"
       : "the machine has already finished";
   const handlers = graph.transitions.filter(
-    (t) => t.event === event.type && snapshot.activeIds.includes(t.sourceId),
+    (t) =>
+      !!event.type &&
+      machineTransitionEvent(t) === event.type &&
+      snapshot.activeIds.includes(t.sourceId),
   );
   if (!handlers.length) return `no transition handles ${event.type} here`;
   return [

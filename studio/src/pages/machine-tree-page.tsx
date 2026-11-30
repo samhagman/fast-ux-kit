@@ -163,7 +163,8 @@ const trial: MachineDocument = {
       transitions: [
         { id: "trial-paid", sourceId: "trial", targetId: "paying", event: "PAID" },
         { id: "trial-big", sourceId: "trial", targetId: "sales-call", event: "BIG_ACCOUNT" },
-        { id: "trial-lapse", sourceId: "trial", targetId: "expired", event: "after 14d" },
+        // Timed: fires once Trial has been active 14 days (drawn with the timer icon).
+        { id: "trial-lapse", sourceId: "trial", targetId: "expired", after: "14d" },
         { id: "sales-closed", sourceId: "sales-call", targetId: "paying", event: "CLOSED" },
         { id: "paying-cancel", sourceId: "paying", targetId: "cancelled", event: "CANCEL" },
       ],

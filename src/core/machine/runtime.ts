@@ -8,6 +8,7 @@ import type {
   MachineTransition,
 } from "./types.js";
 import { machineAncestors, machineDescendants, validateMachineDocument } from "./model.js";
+import { machineTransitionEvent } from "./timed.js";
 const executable = (node: MachineNode) => node.kind !== "note";
 const bounded = (n: number | undefined, fallback: number, max: number) =>
   Number.isFinite(n) ? Math.max(1, Math.min(max, Math.floor(n!))) : fallback;
@@ -110,8 +111,8 @@ export function getEnabledMachineTransitions(
     .filter(
       (t) =>
         snapshot.activeIds.includes(t.sourceId) &&
-        (event ? (t.event ?? "") === event.type : true) &&
-        passes(t, snapshot, event ?? { type: t.event ?? "" }, options),
+        (event ? machineTransitionEvent(t) === event.type : true) &&
+        passes(t, snapshot, event ?? { type: machineTransitionEvent(t) }, options),
     )
     .sort(
       (a, b) =>

@@ -609,7 +609,7 @@ try {
         );
         check(
           `${at}: accessible names still say what each node is`,
-          review?.label === "Human review, state, Ask: the on-call lead approves, 1 outgoing" &&
+          review?.label === "Human review, state, Ask: the on-call lead approves, 2 outgoing" &&
             /^Classifying, state, Agent: a mock agent rates the report, /.test(
               triage?.label ?? "",
             ) &&
@@ -745,6 +745,152 @@ try {
       await page.screenshot({ path: resolve(artifacts, "peek-bar-375-light.png") });
     await page.close();
   }
+  /*
+   * A timed transition, on the incident example (Human review → Investigating, `after: "30m"`):
+   * its arrow is dashed, its chip draws the timer icon before "after 30m", both carry
+   * data-timed="30m", and its name says "after 30 minutes". Full view at 1280 and 375, light and
+   * dark; the chromeless description says it too; the inspector shows the delay in its After field.
+   */
+  for (const scheme of ["light", "dark"])
+    for (const width of [1280, 375]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        colorScheme: scheme,
+        reducedMotion: "reduce",
+      });
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+      const at = `timed transition, ${width}px ${scheme}`;
+      const view = '[data-slot="machine-graph"]:not([data-chrome])';
+      await page.goto(`${base}?machine=incident#/machine-graph`);
+      await page.locator(`${view} .react-flow__node[data-id="incident-review"]`).waitFor();
+      await settled(page, `${view} .react-flow__viewport`);
+      const timed = await page.evaluate((v) => {
+        const root = document.querySelector(v);
+        const edge = root.querySelector('.react-flow__edge[data-id="incident-unanswered"]');
+        const path = edge?.querySelector("path[data-timed]");
+        const chip = root.querySelector('[data-mv-chip="incident-unanswered"]');
+        const plain = root.querySelector('.react-flow__edge[data-id="incident-approved"]');
+        const icon = chip?.querySelector("svg");
+        return {
+          edge: edge?.getAttribute("data-timed") ?? null,
+          name: edge?.getAttribute("aria-label") ?? null,
+          dash: path ? getComputedStyle(path).strokeDasharray : null,
+          chip: chip?.getAttribute("data-timed") ?? null,
+          chipText: chip?.innerText.replace(/\s+/g, " ").trim() ?? null,
+          chipName: chip?.getAttribute("aria-label") ?? null,
+          clock: !!icon?.classList.contains("lucide-clock"),
+          iconFirst: !!icon && chip.firstElementChild === icon,
+          plainTimed: plain?.hasAttribute("data-timed") ?? null,
+          plainDashed: plain
+            ? [...plain.querySelectorAll("path")].some(
+                (p) => getComputedStyle(p).strokeDasharray !== "none",
+              )
+            : null,
+        };
+      }, view);
+      check(
+        `${at}: the edge and its chip carry data-timed="30m"; no other edge does`,
+        timed.edge === "30m" && timed.chip === "30m" && timed.plainTimed === false,
+        timed,
+      );
+      check(
+        `${at}: the arrow is dashed; an event arrow is not`,
+        /^7(px)?,? 3(px)?$/.test(timed.dash ?? "") && timed.plainDashed === false,
+        timed,
+      );
+      check(
+        `${at}: the chip draws the timer icon, then "after 30m"`,
+        timed.clock && timed.iconFirst && timed.chipText === "after 30m",
+        timed,
+      );
+      check(
+        `${at}: the edge and the chip say "after 30 minutes"`,
+        timed.name === "after 30 minutes: Human review to Investigating" &&
+          timed.chipName === "Select transition after 30 minutes",
+        timed,
+      );
+      await page
+        .locator(view)
+        .screenshot({ path: resolve(artifacts, `timed-${width}-${scheme}.png`) });
+      if (width === 1280 && scheme === "light") {
+        // Selecting the chip opens it in the inspector: the delay in its own After field.
+        await page.locator(`${view} [data-mv-chip="incident-unanswered"]`).dispatchEvent("click");
+        const inspector = `${view} [data-slot=machine-inspector]`;
+        const after = page.locator(inspector).getByLabel("After", { exact: true });
+        await after.waitFor();
+        const fields = {
+          after: await after.inputValue(),
+          event: await page.locator(inspector).getByLabel("Event", { exact: true }).inputValue(),
+          placeholder: await page
+            .locator(inspector)
+            .getByLabel("Event", { exact: true })
+            .getAttribute("placeholder"),
+        };
+        check(
+          "timed transition, inspector: After shows 30m; Event is empty and says it fires on after 30m",
+          fields.after === "30m" && fields.event === "" && fields.placeholder === "after 30m",
+          fields,
+        );
+        await page
+          .locator(inspector)
+          .screenshot({ path: resolve(artifacts, "timed-inspector-1280-light.png") });
+      }
+      await page.close();
+    }
+  {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    const view = '[data-slot="machine-graph"][data-chrome="none"]';
+    await page.goto(`${base}?machine=incident&chrome=none#/machine-graph`);
+    await page.locator(`${view} .react-flow__node[data-id="incident-review"]`).waitFor();
+    const description = await page.evaluate((v) => {
+      const root = document.querySelector(v);
+      return document.getElementById(root.getAttribute("aria-describedby"))?.textContent ?? "";
+    }, view);
+    check(
+      'timed transition, chrome=none: the description says "after 30 minutes from Human review to Investigating"',
+      description.includes("after 30 minutes from Human review to Investigating") &&
+        !/\balways from Human review\b/.test(description),
+      description,
+    );
+    await page.close();
+  }
+  // Machine Tree reads the same field: the trial's "after 14d" route draws the same timer icon.
+  {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`${base}?machine=trial#/machine-tree`);
+    const tree = '[data-slot="machine-tree"]:not([data-chrome])';
+    await page.locator(`${tree} [data-timed]`).first().waitFor();
+    const route = await page.evaluate((t) => {
+      const pill = document.querySelector(`${t} [data-timed]`);
+      const item = pill?.closest("[data-mt-item]");
+      return {
+        timed: pill?.getAttribute("data-timed"),
+        text: pill?.innerText.replace(/\s+/g, " ").trim(),
+        clock: !!pill?.querySelector("svg.lucide-clock"),
+        name: item?.getAttribute("aria-label") ?? "",
+      };
+    }, tree);
+    check(
+      'timed route, tree: the timer icon, "after 14d", and "after 14 days" to a screen reader',
+      route.timed === "14d" &&
+        route.text === "after 14d" &&
+        route.clock &&
+        route.name.startsWith("after 14 days, to Expired"),
+      route,
+    );
+    await page.locator(tree).screenshot({ path: resolve(artifacts, "timed-tree-1280-light.png") });
+    await page.close();
+  }
+
   // The support example: a compound box draws no COMPOUND.
   {
     const page = await browser.newPage({

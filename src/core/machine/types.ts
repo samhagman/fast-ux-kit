@@ -71,8 +71,14 @@ export interface MachineTransition {
   readonly id: string;
   readonly sourceId: string;
   readonly targetId: string;
-  /** Empty/omitted event means an automatic transition. */
+  /** Empty/omitted event (with no `after`) means an automatic transition. */
   readonly event?: string;
+  /**
+   * A delay such as "30s", "15m", "24h" or "14d": the transition fires once its source state has
+   * been active that long. Never automatic: it fires on `event`, or on `after <delay>` when there
+   * is no event, which the host sends when the time is up (see `machineTransitionEvent`).
+   */
+  readonly after?: string;
   /** Name resolved by a trusted consumer callback; never executed as source. */
   readonly guard?: string;
   readonly actions?: readonly string[];

@@ -11,7 +11,13 @@ import {
   useMachineChrome,
 } from "./machine-context.js";
 import { KindBeside, StateMark } from "./machine-nodes.js";
-import { transitionLabel } from "./layout.js";
+import { spokenTransitionLabel } from "./layout.js";
+import {
+  isTimedMachineTransition,
+  machineTransitionTrigger,
+  spokenMachineTransitionTrigger,
+} from "../core/index.js";
+import { MachineTimerIcon } from "../machine-shared/machine-meta.js";
 
 /* ───────────────────────────── Phone shell ───────────────────────────── */
 
@@ -64,7 +70,7 @@ export function PeekBar() {
     : node
       ? `${node.label}${nodeActions ? "" : `, ${spokenKind(mv.graph, node, mv.presentation)}`}`
       : transition
-        ? `${transitionLabel(transition)}, ${label(transition.sourceId)} ${arrow} ${label(transition.targetId)}`
+        ? `${spokenTransitionLabel(transition)}, ${label(transition.sourceId)} ${arrow} ${label(transition.targetId)}`
         : `${mv.graph.label}, ${plural(countStates(mv.graph), "state")}`;
   const retarget = () => {
     open();
@@ -115,7 +121,12 @@ export function PeekBar() {
           <span className="flex min-w-0 flex-1 flex-col justify-center gap-px">
             <span className="truncate font-mono text-[11px] leading-4">
               <bdi>
-                <span className="font-semibold">{transition.event || "always"}</span>
+                {isTimedMachineTransition(transition) && (
+                  <MachineTimerIcon aria-hidden className="me-1 inline size-2.5 align-[-1px]" />
+                )}
+                <span className="font-semibold">
+                  {machineTransitionTrigger(transition) || "always"}
+                </span>
                 {transition.guard && (
                   <span className="text-muted-foreground"> [{transition.guard}]</span>
                 )}
@@ -181,7 +192,7 @@ export function PeekBar() {
       {edgeActions && transition && (
         <div
           role="toolbar"
-          aria-label={`${transition.event || "always"} actions`}
+          aria-label={`${spokenMachineTransitionTrigger(transition) || "always"} actions`}
           className="flex shrink-0 items-center border-s border-hairline pe-0.5"
         >
           <Button
