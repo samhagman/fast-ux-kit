@@ -97,6 +97,7 @@ export function useNavigationController(
     | "focusedRowId"
     | "defaultFocusedRowId"
     | "onFocusedRowChange"
+    | "scrollToState"
   >,
   base: TreeBase,
   layout: LayoutCtx,
@@ -113,6 +114,7 @@ export function useNavigationController(
     sheetInset,
     setGotoOpen,
     rootRef,
+    scrollerRef,
     dir,
     toast,
   } = layout;
@@ -399,6 +401,59 @@ export function useNavigationController(
     if (target) reveal(target, id);
     else announce("Target is unavailable");
   });
+
+  /*
+   * — `scrollToState`: the host's "show this state". Unlike `reveal` it never selects, focuses,
+   * flashes, announces or clears a search: it opens the state's folded ancestors and scrolls the
+   * canvas (only the canvas) so the state sits SCROLL_MARGIN below its top. Keyed by value and
+   * document, so a re-render with the same states never scrolls again over the user's own scroll.
+   */
+  const scrollKey = scrollToStateKey(props.scrollToState);
+  const scrollDone = React.useRef<{ key: string; document: unknown } | null>(null);
+  // The row to scroll to once it is drawn; `waited` once a commit has passed without it.
+  const scrollPending = React.useRef<{ id: string; waited: boolean } | null>(null);
+  const scrollHold = React.useRef<(() => void) | null>(null);
+  React.useLayoutEffect(() => {
+    const done = scrollDone.current;
+    if (done && done.key === scrollKey && done.document === base.document) return;
+    scrollDone.current = { key: scrollKey, document: base.document };
+    scrollPending.current = null;
+    scrollHold.current?.();
+    if (!scrollKey) return;
+    // The first of the states in reading order (rows are in it); a region has no id of its own.
+    const ids = new Set(scrollKey.split("\u0000"));
+    const target = topology.rows.find(
+      (row) => row.kind === "node" && !row.region && ids.has(row.elementId),
+    );
+    if (!target) return;
+    const ancestors = machineTreeAncestors(topology, target.id);
+    // A view the user chose (one container, a search that hides it) is theirs: leave it be.
+    if (focused && target.id !== focused && !ancestors.includes(focused)) return;
+    if (searching && !projected.has(target.id)) return;
+    if (!searching && ancestors.some((ancestor) => collapsed.has(ancestor)))
+      setCollapsed((current) => {
+        const next = new Set(current);
+        for (const ancestor of ancestors) next.delete(ancestor);
+        return next;
+      });
+    scrollPending.current = { id: target.id, waited: false };
+  });
+  React.useLayoutEffect(() => {
+    const pending = scrollPending.current;
+    if (!pending) return;
+    if (!visible.has(pending.id) || !elements.get(pending.id)) {
+      // A host that controls the folds may keep them shut: then there is nothing to scroll to.
+      if (pending.waited) scrollPending.current = null;
+      else pending.waited = true;
+      return;
+    }
+    scrollPending.current = null;
+    const scroller = scrollerRef.current;
+    // `chrome="none"` fits the whole picture in its box: it never scrolls.
+    if (!scroller || base.chromeless) return;
+    scrollHold.current = holdInView(scroller, () => faceOf(pending.id), dir === "rtl");
+  });
+  React.useEffect(() => () => scrollHold.current?.(), []);
 
   /** Where focus goes when the sheet or a dialog closes under it: the tree's roving stop. */
   const restoreFocus = useEvent(() => {
@@ -732,4 +787,72 @@ export function useNavigationController(
       onTreeKeyDown,
     ],
   );
+}
+
+/* ───────────────────────────── scrollToState ───────────────────────────── */
+
+/** How far below the canvas's top `scrollToState` puts the state: the canvas's own padding. */
+const SCROLL_MARGIN = 16;
+/** How long the state is held there while the layout settles (a fold opening, a web font). */
+const SCROLL_HOLD_MS = 1000;
+/** The user taking over the canvas: from then on the tree leaves the scroll alone. */
+const USER_SCROLL = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
+/**
+ * `scrollToState` by value: one id or several, in any order, as one string ("" for none). A list
+ * means the first of them in reading order, so its order does not matter.
+ */
+function scrollToStateKey(value: string | readonly string[] | undefined): string {
+  if (value === undefined) return "";
+  const ids = typeof value === "string" ? [value] : value;
+  return [...new Set(ids.filter(Boolean))].sort().join("\u0000");
+}
+
+/**
+ * Scrolls `scroller` (and nothing else: not `scrollIntoView`, which moves every scrolling ancestor
+ * and the page) so the face sits SCROLL_MARGIN below its top, and sideways to its inline start
+ * when it is out of view. Then holds it there while the layout settles (a fold's open animation
+ * moves it without resizing anything the observer sees, so every frame), for SCROLL_HOLD_MS from
+ * the first time the canvas is laid out, or until the user wheels, touches, clicks or types in it.
+ * A canvas not laid out yet (a hidden tab) waits for its first resize. Returns the stop.
+ */
+function holdInView(
+  scroller: HTMLElement,
+  face: () => HTMLElement | undefined,
+  rtl: boolean,
+): () => void {
+  let until = 0;
+  let frame = 0;
+  let stopped = false;
+  const align = () => {
+    const el = face();
+    const box = scroller.getBoundingClientRect();
+    if (!el?.isConnected || (!box.width && !box.height)) return false;
+    const at = el.getBoundingClientRect();
+    scroller.scrollTop = Math.max(0, scroller.scrollTop + at.top - box.top - SCROLL_MARGIN);
+    if (at.left < box.left || at.right > box.right)
+      scroller.scrollLeft += rtl
+        ? at.right - box.right + SCROLL_MARGIN
+        : at.left - box.left - SCROLL_MARGIN;
+    return true;
+  };
+  const tick = () => {
+    window.cancelAnimationFrame(frame);
+    if (stopped || !align()) return;
+    until ||= performance.now() + SCROLL_HOLD_MS;
+    if (performance.now() < until) frame = window.requestAnimationFrame(tick);
+    else stop();
+  };
+  const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(tick);
+  const stop = () => {
+    stopped = true;
+    observer?.disconnect();
+    window.cancelAnimationFrame(frame);
+    for (const type of USER_SCROLL) scroller.removeEventListener(type, stop);
+  };
+  for (const type of USER_SCROLL) scroller.addEventListener(type, stop, { passive: true });
+  observer?.observe(scroller);
+  for (const child of scroller.children) observer?.observe(child);
+  tick();
+  return stop;
 }
