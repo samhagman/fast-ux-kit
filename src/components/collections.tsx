@@ -2089,10 +2089,34 @@ export function TagGroup({
   /** Shown when there are no tags. Nothing renders by default. */
   emptyState?: React.ReactNode;
 }) {
+  const group = React.useRef<HTMLDivElement>(null);
+  /* A removed tag takes its focused remove button with it. Once the owner drops the tag, focus moves to the remove
+     button now in its place (the next tag), else the previous one, else the group itself with its empty state. */
+  const removing = React.useRef<{ index: number; count: number } | null>(null);
+  React.useLayoutEffect(() => {
+    const pending = removing.current;
+    if (!pending || tags.length >= pending.count) return;
+    removing.current = null;
+    const el = group.current;
+    const active = el?.ownerDocument.activeElement;
+    if (!el || (active && active !== el.ownerDocument.body && !el.contains(active))) return;
+    const buttons = el.querySelectorAll<HTMLButtonElement>(".fux-chip-remove:not(:disabled)");
+    (buttons[Math.min(pending.index, buttons.length - 1)] ?? el).focus();
+  }, [tags]);
   return (
-    <div role="group" aria-label={label} className="fux-tag-group">
-      {tags.map((tag) => (
-        <Chip key={tag} label={tag} onRemove={onRemove && (() => onRemove(tag))} />
+    <div ref={group} role="group" aria-label={label} className="fux-tag-group" tabIndex={-1}>
+      {tags.map((tag, index) => (
+        <Chip
+          key={tag}
+          label={tag}
+          onRemove={
+            onRemove &&
+            (() => {
+              removing.current = { index, count: tags.length };
+              onRemove(tag);
+            })
+          }
+        />
       ))}
       {!tags.length && emptyState != null && (
         <span className="text-ui text-muted-foreground">{emptyState}</span>

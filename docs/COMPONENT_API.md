@@ -146,6 +146,13 @@ the `data-json-part` (`key`, `colon`, `bracket`) and `data-json-kind` hooks
 inside a `data-json-part="inline"` wrapper. The rule itself is `inlineJson` in
 the portable core.
 
+`TagGroup` takes `tags`, an optional `onRemove(tag)` and an optional
+`emptyState`. The owner removes the tag from `tags`. When it does, keyboard focus
+moves to the remove button now in the removed tag's place (the next tag), else
+the previous one, else the group itself (`tabIndex={-1}`), which shows the
+`emptyState`. Focus that has already moved elsewhere is left alone, and a tag the
+owner keeps keeps its focus.
+
 `Table` takes `rows`, typed `columns` and an optional sort descriptor. A sortable
 column supplies `allowsSorting` and a comparator. Selection uses stable row IDs.
 
