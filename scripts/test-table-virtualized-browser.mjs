@@ -251,6 +251,101 @@ try {
       .locator(TABLE)
       .locator("xpath=ancestor::div[contains(@class,'fux-table-scroll')]")
       .screenshot({ path: resolve(artifacts, `table-virtualized-${width}.png`) });
+
+    // The checkbox column on 10,000 virtualized rows.
+    const PICK = 'table[aria-label="Ten thousand invoices to pick from"]';
+    await page.locator(PICK).scrollIntoViewIfNeeded();
+    const boxes = (selector) =>
+      page.$eval(selector, (table) => {
+        const all = table.querySelector('thead [role="checkbox"]');
+        const rows = [...table.querySelectorAll('tbody tr.fux-table-row [role="checkbox"]')];
+        // The indicator holds a check, then a dash; only one of them shows.
+        const [tick, dash] = all.querySelectorAll('[data-slot="checkbox-indicator"] svg');
+        const shows = (icon) => Boolean(icon && icon.getBoundingClientRect().width > 0);
+        const cell = rows[0].closest("td").getBoundingClientRect();
+        return {
+          all: all.getAttribute("aria-checked"),
+          dash: shows(dash) && !shows(tick),
+          checked: rows.filter((box) => box.getAttribute("aria-checked") === "true").length,
+          mounted: rows.length,
+          cell: { width: Math.round(cell.width), height: Math.round(cell.height) },
+          widths: [...table.querySelectorAll("thead th")].map((th) =>
+            Math.round(th.getBoundingClientRect().width),
+          ),
+        };
+      });
+    const before = await boxes(PICK);
+    check(
+      `${at}: a checkbox per mounted row, and select all unchecked`,
+      before.mounted > 5 && before.mounted <= 40 && before.all === "false",
+      before,
+    );
+    check(
+      `${at}: the checkbox cell is a full row high and at least 44px wide`,
+      before.cell.height === 40 && before.cell.width >= 44,
+      before.cell,
+    );
+    // A tap on the cell, away from the box itself, ticks the row.
+    const firstCell = page.locator(`${PICK} tbody tr.fux-table-row td.fux-table-select`).first();
+    await firstCell.click({ position: { x: 4, y: 4 } });
+    await settle(page);
+    let ticked = await boxes(PICK);
+    check(
+      `${at}: a tap on the checkbox cell ticks the row, and select all shows a dash`,
+      ticked.checked === 1 && ticked.all === "mixed" && ticked.dash,
+      ticked,
+    );
+    check(
+      `${at}: the ticked row takes focus`,
+      await page.evaluate(
+        (selector) =>
+          document.activeElement?.closest("table") === document.querySelector(selector) &&
+          document.activeElement?.matches("tr.fux-table-row"),
+        PICK,
+      ),
+    );
+    await page.locator(`${PICK} tbody tr.fux-table-row [role="checkbox"]`).nth(1).click();
+    await settle(page);
+    ticked = await boxes(PICK);
+    check(`${at}: a second tick adds to the first`, ticked.checked === 2, ticked);
+    const pickAll = await page.evaluate(async (selector) => {
+      const all = document.querySelector(`${selector} thead [role="checkbox"]`);
+      const begun = performance.now();
+      all.click();
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return Math.round(performance.now() - begun);
+    }, PICK);
+    timings[`${at} select all 10,000 rows from the header checkbox, ms`] = pickAll;
+    let all = await boxes(PICK);
+    check(
+      `${at}: the header checkbox selects every row within 500ms`,
+      all.all === "true" && all.checked === all.mounted && pickAll < 500,
+      { ...all, ms: pickAll },
+    );
+    await page.$eval(PICK, (table) => (table.closest(".fux-table-scroll").scrollTop = 200_000));
+    await settle(page);
+    all = await boxes(PICK);
+    check(
+      `${at}: rows mounted further down are ticked too, and the columns hold their widths`,
+      all.checked === all.mounted && String(all.widths) === String(before.widths),
+      { before: before.widths, now: all.widths, checked: all.checked, mounted: all.mounted },
+    );
+    await page.locator(`${PICK} thead [role="checkbox"]`).click();
+    await settle(page);
+    all = await boxes(PICK);
+    check(`${at}: the header checkbox again clears them`, all.checked === 0, all);
+    check(
+      `${at}: the checkbox table fits the viewport`,
+      await page.$eval(PICK, (table) => {
+        const box = table.closest(".fux-table-scroll").getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth;
+      }),
+    );
+    await page.locator(`${PICK} tbody tr.fux-table-row [role="checkbox"]`).first().click();
+    await page
+      .locator(PICK)
+      .locator("xpath=ancestor::div[contains(@class,'fux-table-scroll')]")
+      .screenshot({ path: resolve(artifacts, `table-selection-${width}.png`) });
     await page.close();
   }
   assert.deepEqual(errors, []);
