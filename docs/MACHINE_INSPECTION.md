@@ -91,7 +91,10 @@ Run status, connection freshness, version and topology mismatch remain distinct.
 `presentation.machineVersions` supplies expected graph versions. Missing graph
 or version mismatch suppresses activity; unknown state IDs are reported without
 fabricating nodes. Active ancestors and simultaneous parallel leaves are shown
-separately. Status strings are inert host-provided descriptions.
+separately. Status strings are inert host-provided descriptions. Machine Graph
+shows a frame's `status` as given beside each live state's name and in its
+accessible name ([The observed state's word](MACHINE_GRAPH.md#the-observed-states-word));
+keep it a short word such as `running` or `waiting`.
 
 `frame.work` holds observation-specific timers, tasks, invokes, effects,
 subscriptions, agents or other work, including queued/retrying statuses, attempts
