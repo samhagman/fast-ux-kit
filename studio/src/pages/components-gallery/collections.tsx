@@ -492,7 +492,7 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
     [click('[role="row"]', ".fixture-status", "draft")],
   ),
   Table: example(
-    "Sort any column, or select rows with the pointer or arrow keys. The header stays put while rows scroll, and a virtualized table mounts only the rows in view. With a checkbox column, tick rows to add them and use the header box to select them all.",
+    "Sort any column, or select rows with the pointer or arrow keys. The header stays put while rows scroll, and a virtualized table mounts only the rows in view. With a checkbox column, tick rows to add them and use the header box to select them all. Rows that open take a click or Enter; Space and the checkboxes still select.",
     (s) => (
       <div className="flex flex-col gap-8">
         <C.Table
@@ -551,7 +551,20 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
             />
           </div>
         </Variants>
-        <Variants title="10,000 rows, virtualized, with a checkbox column" layout="stack">
+        <Variants title="Rows that open" layout="stack">
+          <div className="w-full">
+            <C.Table
+              label="Invoices to open"
+              rows={invoices.slice(0, 5)}
+              columns={invoiceColumns}
+              onRowAction={(id) => s.report(`Opened ${id}`)}
+            />
+          </div>
+        </Variants>
+        <Variants
+          title="10,000 rows, virtualized, with a checkbox column, rows that open"
+          layout="stack"
+        >
           <div className="w-full">
             <C.Table
               label="Ten thousand invoices to pick from"
@@ -561,6 +574,7 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
               multiple
               selectionColumn
               virtualized
+              onRowAction={(id) => s.report(`Opened ${id}`)}
             />
           </div>
         </Variants>
@@ -587,6 +601,18 @@ export const collectionsFixtures: Readonly<Record<string, ComponentFixture>> = {
         'table[aria-label="Invoices to send"] thead [role="checkbox"]',
         ".fixture-status",
         "3 selected",
+      ),
+      // A click anywhere on a row opens it, and so does Enter on the focused row.
+      click(
+        'table[aria-label="Invoices to open"] tbody tr:nth-child(3) td',
+        ".fixture-status",
+        "Opened INV-1003",
+      ),
+      key(
+        'table[aria-label="Invoices to open"] tbody tr:nth-child(2)',
+        "Enter",
+        ".fixture-status",
+        "Opened INV-1002",
       ),
     ],
   ),

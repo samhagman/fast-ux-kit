@@ -341,6 +341,63 @@ try {
         return box.left >= 0 && box.right <= innerWidth;
       }),
     );
+
+    // Rows that open (`onRowAction`): a click on a row, away from its checkbox, opens it and
+    // leaves the selection; End then Enter opens the last of 10,000 rows.
+    const status = () =>
+      page.$eval(
+        PICK,
+        (table) =>
+          table.closest(".component-fixture")?.querySelector(".fixture-status")?.textContent,
+      );
+    const inView = await page.$eval(PICK, (table) => {
+      const head = table.querySelector("thead").getBoundingClientRect();
+      const view = table.closest(".fux-table-scroll").getBoundingClientRect();
+      const rows = [...table.querySelectorAll("tbody tr.fux-table-row")];
+      return rows.findIndex((row) => {
+        const box = row.getBoundingClientRect();
+        return box.top >= head.bottom && box.bottom <= view.bottom;
+      });
+    });
+    const target = page.locator(`${PICK} tbody tr.fux-table-row`).nth(inView);
+    const name = await target.locator("th").textContent();
+    const cursor = await target.evaluate((row) => getComputedStyle(row).cursor);
+    await target.locator("td:not(.fux-table-select)").first().click();
+    await settle(page);
+    const opened = { status: await status(), ...(await boxes(PICK)), cursor };
+    check(
+      `${at}: a click on a row opens it, with a pointer, and leaves the selection`,
+      opened.status === `Opened ${name}` && opened.checked === 0 && cursor === "pointer",
+      { name, ...opened },
+    );
+    await page.keyboard.press("End");
+    await settle(page);
+    const end = await page.evaluate((selector) => {
+      const row = document.activeElement?.closest?.("tr.fux-table-row");
+      const head = document.querySelector(`${selector} thead`).getBoundingClientRect();
+      const view = document.querySelector(selector).closest(".fux-table-scroll");
+      const box = row?.getBoundingClientRect();
+      return {
+        inTable: row?.closest("table") === document.querySelector(selector),
+        name: row?.querySelector("th")?.textContent,
+        index: row?.getAttribute("aria-rowindex"),
+        inView: box
+          ? box.top >= head.bottom - 1 && box.bottom <= view.getBoundingClientRect().bottom + 1
+          : false,
+      };
+    }, PICK);
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const entered = { ...end, status: await status(), checked: (await boxes(PICK)).checked };
+    check(
+      `${at}: Enter opens the row End reached, in view, and does not select it`,
+      end.inTable &&
+        end.index === "10001" &&
+        end.inView &&
+        entered.status === `Opened ${end.name}` &&
+        entered.checked === 0,
+      entered,
+    );
     await page.locator(`${PICK} tbody tr.fux-table-row [role="checkbox"]`).first().click();
     await page
       .locator(PICK)
