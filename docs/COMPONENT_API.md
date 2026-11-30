@@ -780,6 +780,11 @@ for (const entry of componentManifest) {
 | `ContextMenu`  | Navigation | `@samhagman/fast-ux-kit/components/ui/context-menu`  |
 | `Command`      | Navigation | `@samhagman/fast-ux-kit/components/ui/command`       |
 
+While a query narrows a `Command`, a `CommandGroup` with no matching item hides,
+heading and all, and a `CommandSeparator` shows only while an item still shows on
+each side of it. `alwaysRender` keeps a separator, and a `forceMount` item keeps
+its group.
+
 `Menu` covers a plain list of actions; `DropdownMenu` adds checkbox and radio
 items, submenus and your own trigger. For a labeled input with an icon or a unit,
 `Field`'s `startAddon` and `endAddon` are enough; `InputGroup` is for addons on a

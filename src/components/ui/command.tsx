@@ -14,6 +14,9 @@ type CommandEntry = {
   disabled: boolean;
   id: string;
   order: number;
+  /** The `CommandGroup` the item sits in, if any. */
+  group: string | null;
+  forceMount: boolean;
 };
 type CommandContextValue = {
   query: string;
@@ -26,10 +29,15 @@ type CommandContextValue = {
   register: (key: string, entry: CommandEntry | null) => void;
 };
 const CommandContext = React.createContext<CommandContextValue | null>(null);
+const CommandGroupContext = React.createContext<string | null>(null);
 function useCommand() {
   const value = React.useContext(CommandContext);
   if (!value) throw new Error("Command parts must be inside Command");
   return value;
+}
+/** Whether a query is narrowing the list, so that groups and separators can drop out. */
+function filtering(context: Pick<CommandContextValue, "query" | "shouldFilter">) {
+  return context.shouldFilter && context.query.trim() !== "";
 }
 function matches(
   entry: CommandEntry,
@@ -79,6 +87,8 @@ function Command({
         entry.disabled === previous.disabled &&
         entry.id === previous.id &&
         entry.order === previous.order &&
+        entry.group === previous.group &&
+        entry.forceMount === previous.forceMount &&
         entry.keywords.join("\0") === previous.keywords.join("\0")
       )
         return current;
@@ -308,16 +318,29 @@ function CommandEmpty({ className, children, ...props }: React.ComponentProps<"d
     </div>
   );
 }
+/**
+ * While a query leaves none of its items showing, a group hides, heading and all. A group with no
+ * `CommandItem` of its own is left alone.
+ */
 function CommandGroup({
   className,
   heading,
   children,
+  hidden,
   ...props
 }: React.ComponentProps<"div"> & { heading?: React.ReactNode }) {
+  const context = useCommand();
+  const key = React.useId();
+  const own = filtering(context)
+    ? context.orderedEntries.filter((entry) => entry.group === key)
+    : [];
+  const empty = own.length > 0 && !own.some((entry) => entry.forceMount || matches(entry, context));
   return (
     <Autocomplete.Group
       cmdk-group=""
       data-slot="command-group"
+      data-empty={empty || undefined}
+      hidden={hidden || empty || undefined}
       className={cn("overflow-hidden p-1 text-foreground", className)}
       {...props}
     >
@@ -329,19 +352,55 @@ function CommandGroup({
           {heading}
         </Autocomplete.GroupLabel>
       )}
-      {children}
+      <CommandGroupContext.Provider value={key}>{children}</CommandGroupContext.Provider>
     </Autocomplete.Group>
   );
 }
+/**
+ * While a query narrows the list, a separator shows only if an item still shows on each side of
+ * it, so a group that drops out takes its separator with it. `alwaysRender` keeps it regardless.
+ */
 function CommandSeparator({
   className,
-  alwaysRender: _alwaysRender,
+  alwaysRender = false,
+  hidden,
+  ref,
   ...props
 }: React.ComponentProps<"div"> & { alwaysRender?: boolean }) {
+  const context = useCommand();
+  const element = React.useRef<HTMLDivElement | null>(null);
+  const [between, setBetween] = React.useState(true);
+  const active = filtering(context) && !alwaysRender;
+  // Which items still show is only known once they have rendered, so read it from the DOM.
+  React.useLayoutEffect(() => {
+    const node = element.current;
+    let next = true;
+    if (active && node) {
+      const items = [...(node.closest("[cmdk-root]")?.querySelectorAll("[cmdk-item]") ?? [])];
+      const before = items.some(
+        (item) => item.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const after = items.some(
+        (item) => item.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING,
+      );
+      next = before && after;
+    }
+    if (next !== between) setBetween(next);
+  });
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      element.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
   return (
     <div
+      ref={setRef}
       role="separator"
       data-slot="command-separator"
+      hidden={hidden || (active && !between) || undefined}
       className={cn("-mx-1 h-px bg-border", className)}
       {...props}
     />
@@ -368,12 +427,13 @@ function CommandItem({
   ...props
 }: CommandItemProps) {
   const context = useCommand();
+  const group = React.useContext(CommandGroupContext);
   const key = React.useId();
   const id = suppliedId ?? `command-${key.replaceAll(":", "")}`;
   const element = React.useRef<HTMLDivElement | null>(null);
   const [label, setLabel] = React.useState(value ?? "");
   const resolved = value ?? label;
-  const entry = { value: resolved, label, keywords, disabled, id, order: -1 };
+  const entry = { value: resolved, label, keywords, disabled, id, order: -1, group, forceMount };
   React.useLayoutEffect(() => {
     const text = element.current?.textContent?.trim() ?? value ?? "";
     if (text !== label) setLabel(text);
