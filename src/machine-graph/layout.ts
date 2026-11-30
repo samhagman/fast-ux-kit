@@ -92,16 +92,23 @@ const CHAR = 7.1;
 const MONO = 6.7;
 /** Mono label chip: max rendered width (keep in sync with the chip's max-w in the canvas). */
 export const LABEL_MAX = 300;
-/** Character counts of the kind tag rendered in each node header (see KIND_LABEL). */
+/**
+ * Character counts of the tag rendered in each node header (`shownKind`): a plain or final state
+ * has none, a submachine has its "open" control, a parallel its PARALLEL, and a compound keeps
+ * room for REGION, which it shows inside a parallel (see `GroupNode`).
+ */
 const KIND_CHARS: Record<MachineNode["kind"], number> = {
-  atomic: 5,
+  atomic: 0,
   compound: 8,
   parallel: 8,
   initial: 0,
-  final: 5,
+  final: 0,
   submachine: 10,
   note: 0,
 };
+/** The width of a state's metadata line (`MachineMetaBrief`): icon, the kind's name, the summary. */
+const metaWidth = (meta: MachineNode["meta"]) =>
+  meta ? 18 + meta.kind.length * 6.6 + (meta.summary ? 6 + meta.summary.length * MONO : 0) : 0;
 
 /** Content signature: a measured height is only trusted while this is unchanged. */
 export const contentKey = (node: MachineNode) =>
@@ -112,6 +119,7 @@ export const contentKey = (node: MachineNode) =>
     node.entry ?? [],
     node.exit ?? [],
     node.tags ?? [],
+    node.meta ? [node.meta.kind, node.meta.icon ?? "", node.meta.summary ?? ""] : [],
   ]);
 
 /** Content-aware size estimate; measured DOM heights (when present and current) win. */
@@ -139,9 +147,12 @@ export function measureNode(
         node.label.length * 7.6 + 48 + KIND_CHARS[node.kind] * 6.4 + 12,
         longestAction * MONO + 28,
         (node.tags?.length ?? 0) * 72,
+        metaWidth(node.meta) + 24,
       ),
     ),
   );
+  // The metadata line wraps inside the final width (px-3 on both sides), one 16px line per row.
+  const metaLines = node.meta ? Math.ceil(metaWidth(node.meta) / (width - 24)) : 0;
   // Description wraps inside the final width (px-3 on both sides), clamped to three lines.
   const descLines = node.description
     ? Math.min(3, Math.ceil((node.description.length * 6.05) / (width - 24)))
@@ -149,6 +160,7 @@ export function measureNode(
   const hasBody = descLines || actions || node.tags?.length;
   const estimate =
     HEADER +
+    (metaLines ? metaLines * 16 + 13 : 0) +
     (descLines ? descLines * 16 : 0) +
     (actions ? actions * 18 : 0) +
     (node.tags?.length ? 22 : 0) +

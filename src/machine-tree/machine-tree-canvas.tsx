@@ -4,27 +4,17 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUpRight,
-  Bot,
   ChevronLeft,
   ChevronRight,
   CircleDot,
-  CircleHelp,
-  Clock,
   ExternalLink,
   FastForward,
   History,
-  Inbox,
-  Layers,
   LogIn,
   LogOut,
   Lock,
-  Rss,
-  Split,
-  Terminal,
   TriangleAlert,
-  User,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
 import {
   type MachineFlow,
@@ -32,7 +22,6 @@ import {
   type MachineFlowRoute,
   type MachineFlowStep,
   type MachineMeta,
-  type MachineMetaIcon,
   type MachineTreeRow,
   type MachineTreeVisibleRow,
 } from "../core/index.js";
@@ -75,6 +64,7 @@ import {
 } from "./machine-tree-flow.js";
 import { useModKey } from "../lib/platform.js";
 import { simStateOf, type SimState } from "../machine-shared/machine-sim.js";
+import { MachineMetaBrief, metaText } from "../machine-shared/machine-meta.js";
 
 /** The scrollable dot-grid canvas holding the tree, the truncation notice and the replay cue. */
 export function MachineTreeCanvas() {
@@ -879,7 +869,7 @@ export const StateCell = React.memo(function StateCell({
   const item = useItemProps(row, flags, parts.join(", "), {
     expanded: container ? open : undefined,
     description: [
-      node.meta ? [node.meta.kind, node.meta.summary].filter(Boolean).join(": ") : "",
+      node.meta ? metaText(node.meta) : "",
       node.description ?? "",
       fromInside.length ? `Routes from inside: ${fromInside.join("; ")}` : "",
     ]
@@ -1323,69 +1313,25 @@ export function StateBlock({
 
 /* ───────────────────────────── what a state does ───────────────────────────── */
 
-const META_ICON: Record<MachineMetaIcon, LucideIcon> = {
-  person: User,
-  agent: Bot,
-  command: Terminal,
-  feed: Rss,
-  decision: CircleHelp,
-  effect: Zap,
-  collect: Layers,
-  event: Inbox,
-  timer: Clock,
-  branch: Split,
-  end: CircleDot,
-};
 /** How many details a card shows; the panel shows them all. */
 const META_BRIEF = 2;
+const highlighted = (text: string) => <Highlight text={text} />;
+const morePanel = (count: number) => `+${count} more in the panel`;
 /**
  * A state's metadata: its kind, who or what does the work, and the first of its set-up. Plain text
  * inside the state's own card: the state's description says the same words, and selecting the
- * state shows every detail in full in the panel.
+ * state shows every detail in full in the panel. Machine Graph draws the same piece.
  */
 function MetaBrief({ meta, under }: { readonly meta: MachineMeta; readonly under: boolean }) {
-  const Icon = meta.icon ? META_ICON[meta.icon] : undefined;
-  const details = meta.details ?? [];
-  const more = details.length - META_BRIEF;
   return (
-    <div
-      data-mt-meta={meta.icon ?? ""}
-      className={cn(
-        "max-w-[26rem] border-hairline px-2.5 py-1 font-mono text-[10.5px] leading-4 text-muted-foreground",
-        // Under an open box's header the header already draws the rule above.
-        under ? "border-b" : "border-t",
-      )}
-    >
-      <div className="flex flex-wrap items-center gap-x-1.5">
-        {Icon && <Icon aria-hidden className="size-3 shrink-0 text-[color:var(--mt-meta)]" />}
-        <b
-          dir="auto"
-          className="text-[10px] font-semibold tracking-[0.06em] whitespace-nowrap text-[color:var(--mt-meta)] uppercase"
-        >
-          <Highlight text={meta.kind} />
-        </b>
-        {meta.summary && (
-          <span dir="auto" className="text-[color:var(--sim-text,var(--foreground))]">
-            <Highlight text={meta.summary} />
-          </span>
-        )}
-      </div>
-      {details.slice(0, META_BRIEF).map((detail, index) => (
-        <div key={index} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2">
-          <span dir="auto" className="truncate">
-            <Highlight text={detail.label} />
-          </span>
-          <span
-            dir="auto"
-            title={detail.value}
-            className="truncate text-[color:var(--sim-text,var(--foreground))]"
-          >
-            <Highlight text={detail.value} />
-          </span>
-        </div>
-      ))}
-      {more > 0 && <div>+{more} more in the panel</div>}
-    </div>
+    <MachineMetaBrief
+      meta={meta}
+      details={META_BRIEF}
+      more={morePanel}
+      text={highlighted}
+      // Under an open box's header the header already draws the rule above.
+      className={cn("max-w-[26rem] px-2.5 py-1", under ? "border-b" : "border-t")}
+    />
   );
 }
 

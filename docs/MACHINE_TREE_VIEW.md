@@ -249,7 +249,9 @@ value pairs. It is for reading only and never changes how the machine runs.
 `collect`, `event`, `timer`, `branch` or `end`. The words are the host's: the tree
 does not work out a kind from a state's name or its routes, so a state with no
 `meta` shows none. `validateMachineDocument` reports a malformed `meta` as
-`invalid-node-field`. Machine Graph and the legacy `MachineTreeView` ignore it.
+`invalid-node-field`. Machine Graph draws the same icon, kind and summary on a
+state's box ([What a box says](MACHINE_GRAPH.md#what-a-box-says)); the legacy
+`MachineTreeView` ignores it.
 
 ### Comparing versions
 

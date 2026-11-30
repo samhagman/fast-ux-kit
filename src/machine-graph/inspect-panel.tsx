@@ -15,10 +15,12 @@ import {
   KIND_LABEL,
   countStates,
   countTransitions,
-  kindTag,
+  shownKind,
+  spokenKind,
   useMachine,
   useMachineChrome,
 } from "./machine-context.js";
+import { KindBeside, StateMark } from "./machine-nodes.js";
 import {
   CommitInput,
   Field,
@@ -56,7 +58,11 @@ function InitialStateField({ disabled }: { readonly disabled: boolean }) {
           id={id}
           value={viaPseudo ? viaPseudo.targetId : mv.graph.initialId}
           readOnly={disabled}
-          options={roots.map((n) => ({ id: n.id, label: n.label, meta: KIND_LABEL[n.kind] }))}
+          options={roots.map((n) => ({
+            id: n.id,
+            label: n.label,
+            meta: shownKind(mv.graph, n, mv.presentation),
+          }))}
           onChange={(target) =>
             viaPseudo
               ? mv.run(
@@ -180,7 +186,11 @@ export function InspectPanel() {
                           c.id !== node.id &&
                           !isWithin(mv.graph.nodes, c, node.id),
                       )
-                      .map((c) => ({ id: c.id, label: c.label, meta: kindTag(mv.graph, c) })),
+                      .map((c) => ({
+                        id: c.id,
+                        label: c.label,
+                        meta: shownKind(mv.graph, c, mv.presentation),
+                      })),
                   ]}
                   onChange={(parentId) =>
                     mv.reparent(node.id, parentId === ROOT ? undefined : parentId)
@@ -207,7 +217,11 @@ export function InspectPanel() {
                   placeholder={children.length ? "Choose a child" : "No children yet"}
                   options={children
                     .filter((c) => c.kind !== "initial")
-                    .map((c) => ({ id: c.id, label: c.label, meta: KIND_LABEL[c.kind] }))}
+                    .map((c) => ({
+                      id: c.id,
+                      label: c.label,
+                      meta: shownKind(mv.graph, c, mv.presentation),
+                    }))}
                   onChange={(initialId) => update({ initialId })}
                 />
               )}
@@ -551,21 +565,19 @@ export function InspectPanel() {
                 className="flex h-7 w-full items-center gap-2 px-2.5 text-start transition-colors hover:bg-muted/60 coarse:h-11"
                 style={{ paddingInlineStart: 10 + depth(mv.graph.nodes, n) * 12 }}
               >
-                <span
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    mv.activeSet.has(n.id) ? "bg-signal" : "bg-foreground/25",
-                  )}
-                />
+                {/* One 12px slot, so a final state's ring and a dot keep the names aligned. */}
+                <span className="grid size-3 shrink-0 place-items-center">
+                  <StateMark node={n} live={mv.activeSet.has(n.id)} className="size-1.5" />
+                </span>
                 <span className="min-w-0 flex-1 truncate">{n.label}</span>
                 {n.id === mv.graph.initialId && (
                   <span className="font-mono text-[9.5px] tracking-wider text-muted-foreground/70 uppercase">
                     start
                   </span>
                 )}
-                <span className="font-mono text-[9.5px] tracking-wider text-muted-foreground uppercase">
-                  {kindTag(mv.graph, n)}
-                </span>
+                <KindBeside graph={mv.graph} node={n} presentation={mv.presentation} />
+                {/* The ring and the shapes say it on screen; a screen reader still hears what it is. */}
+                <span className="sr-only">, {spokenKind(mv.graph, n, mv.presentation)}</span>
               </button>
             </li>
           ))}

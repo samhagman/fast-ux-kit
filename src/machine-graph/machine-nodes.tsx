@@ -9,12 +9,13 @@ import {
   SquareStack,
   StickyNote,
 } from "lucide-react";
-import type { MachineGraph, MachineNode } from "../core/index.js";
+import type { MachineGraph, MachineNode, MachinePresentation } from "../core/index.js";
 import { cn } from "../lib/utils.js";
 import { simStateOf, type SimState } from "../machine-shared/machine-sim.js";
 import { focusNextFrame } from "../machine-shared/machine-focus.js";
+import { MachineMetaBrief, MachineMetaTag } from "../machine-shared/machine-meta.js";
 import { HEADER, type MachineGraphLayout } from "./layout.js";
-import { KIND_LABEL, kindTag, useMachine, useDiagram } from "./machine-context.js";
+import { shownKind, spokenKind, useMachine, useDiagram } from "./machine-context.js";
 
 /* ───────────────────────────── Flow node model ───────────────────────────── */
 
@@ -46,17 +47,16 @@ export function startsHere(graph: MachineGraph, node: MachineNode) {
   );
 }
 
-export function nodeAriaLabel(graph: MachineGraph, node: MachineNode) {
+export function nodeAriaLabel(
+  graph: MachineGraph,
+  node: MachineNode,
+  presentation?: MachinePresentation,
+) {
   const out = graph.transitions.filter((t) => t.sourceId === node.id).length;
-  const kind =
-    node.kind === "atomic"
-      ? "state"
-      : node.kind === "note"
-        ? "note"
-        : `${kindTag(graph, node)} state`;
   const parent = node.parentId ? graph.nodes.find((n) => n.id === node.parentId)?.label : undefined;
   return [
-    `${node.label}, ${kind}`,
+    // What it is, even where the box draws no word, then the host's label and what the state does.
+    `${node.label}, ${spokenKind(graph, node, presentation)}`,
     node.kind !== "note" ? `${out} outgoing` : "",
     parent ? `in ${parent}` : "",
     startsHere(graph, node) ? "starts here" : "",
@@ -86,6 +86,7 @@ export function buildNodes(
   selectedId: string | null,
   previous: readonly FlowNode[],
   describedBy: (help: NodeHelp) => string,
+  presentation?: MachinePresentation,
 ): FlowNode[] {
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   const prev = new Map(previous.map((n) => [n.id, n]));
@@ -138,7 +139,7 @@ export function buildNodes(
       data: { node, container, parallelRegion: parentNode?.kind === "parallel" },
       selected: node.id === selectedId,
       draggable,
-      ariaLabel: nodeAriaLabel(graph, node),
+      ariaLabel: nodeAriaLabel(graph, node, presentation),
       // A pseudo-state is a dot: its meaning ("starts here") lives in its target's label.
       ...(node.kind === "initial"
         ? { focusable: false, domAttributes: { "aria-hidden": true } }
@@ -260,6 +261,7 @@ export function StateNode({ id, data, selected }: NodeProps<Node<StateData, "sta
   const final = node.kind === "final";
   const sub = node.kind === "submachine";
   const renaming = mv.renaming === id;
+  const kindLabel = shownKind(mv.graph, node, mv.presentation);
   const actions = [
     ...(node.entry ?? []).map((a) => ["entry", a] as const),
     ...(node.exit ?? []).map((a) => ["exit", a] as const),
@@ -340,12 +342,18 @@ export function StateNode({ id, data, selected }: NodeProps<Node<StateData, "sta
           >
             open <ExternalLink className="size-2.5" />
           </button>
-        ) : (
+        ) : kindLabel ? (
+          // Only a host's own word for the kind. "state" and "final" are not drawn: a box is a
+          // state, and a final state already shows its double frame and ring.
           <span className="shrink-0 font-mono text-[9.5px] tracking-wider text-[color:var(--sim-tag,var(--muted-foreground))] uppercase">
-            {mv.presentation?.nodes?.[id]?.kindLabel ?? KIND_LABEL[node.kind]}
+            {kindLabel}
           </span>
-        )}
+        ) : null}
       </div>
+      {node.meta && (
+        // What the state does, drawn as Machine Tree draws it; the inspector is for the rest.
+        <MachineMetaBrief meta={node.meta} className="border-t px-3 py-1.5" />
+      )}
       {!!mv.presentation?.nodes?.[id]?.activities?.length && (
         <ul className="flex flex-col gap-1 border-t border-hairline px-3 py-2 text-[11px] text-muted-foreground">
           {mv.presentation.nodes[id]!.activities!.slice(0, 4).map((a) => (
@@ -404,7 +412,8 @@ export function GroupNode({ id, data, selected }: NodeProps<Node<StateData, "gro
   const node = data.node;
   const parallel = node.kind === "parallel";
   const dropping = dropTarget === id;
-  const tag = kindTag(mv.graph, node);
+  // PARALLEL, REGION or the host's label; a compound's enclosure already says what it is.
+  const tag = dropping ? "drop to move here" : shownKind(mv.graph, node, mv.presentation);
   return (
     <div
       data-sim={sim}
@@ -438,9 +447,11 @@ export function GroupNode({ id, data, selected }: NodeProps<Node<StateData, "gro
             {node.label}
           </span>
         )}
-        <span className="ms-auto shrink-0 font-mono text-[9.5px] tracking-wider text-[color:var(--sim-tag,var(--muted-foreground))] uppercase">
-          {dropping ? "drop to move here" : tag}
-        </span>
+        {tag && (
+          <span className="ms-auto shrink-0 font-mono text-[9.5px] tracking-wider text-[color:var(--sim-tag,var(--muted-foreground))] uppercase">
+            {tag}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -507,6 +518,65 @@ export function InitialNode({ data, selected }: NodeProps<FlowNode>) {
         isConnectable={!!node}
       />
     </div>
+  );
+}
+
+/* ─────────────────────── A state on one line (inspector list, peek bar) ─────────────────────── */
+
+/**
+ * The mark before a state's name on a one-line row: a final state's ring, as on its box, or a dot
+ * that turns signal while the state is live. `className` sizes the dot.
+ */
+export function StateMark({
+  node,
+  live,
+  className,
+}: {
+  readonly node: MachineNode;
+  readonly live: boolean;
+  readonly className: string;
+}) {
+  return node.kind === "final" ? (
+    <CircleDot
+      aria-hidden
+      className={cn("size-3 shrink-0", live ? "text-signal" : "text-muted-foreground")}
+    />
+  ) : (
+    <span
+      aria-hidden
+      className={cn("shrink-0 rounded-full", live ? "bg-signal" : "bg-foreground/25", className)}
+    />
+  );
+}
+
+/**
+ * What a state shows beside its name on a one-line row, by the canvas's rule (`shownKind`): the
+ * host's label wins; else the state's metadata kind (icon and word, the compact shared form) and
+ * PARALLEL or REGION. A plain, final, compound or submachine state shows nothing.
+ */
+export function KindBeside({
+  graph,
+  node,
+  presentation,
+}: {
+  readonly graph: MachineGraph;
+  readonly node: MachineNode;
+  readonly presentation?: MachinePresentation;
+}) {
+  const word = shownKind(graph, node, presentation);
+  const host = !!presentation?.nodes?.[node.id]?.kindLabel;
+  return (
+    <>
+      {node.meta && !host && <MachineMetaTag meta={node.meta} />}
+      {word && (
+        <span
+          dir="auto"
+          className="shrink-0 font-mono text-[9.5px] tracking-wider text-muted-foreground uppercase"
+        >
+          {word}
+        </span>
+      )}
+    </>
   );
 }
 

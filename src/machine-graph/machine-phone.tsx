@@ -3,7 +3,14 @@ import { useDirection } from "@base-ui/react/direction-provider";
 import { ChevronUp, Pencil, Plus, Spline, Trash2 } from "lucide-react";
 import { motionTokens } from "../lib/motion.js";
 import { Button } from "../components/ui/button.js";
-import { countStates, kindTag, plural, useMachine, useMachineChrome } from "./machine-context.js";
+import {
+  countStates,
+  plural,
+  spokenKind,
+  useMachine,
+  useMachineChrome,
+} from "./machine-context.js";
+import { KindBeside, StateMark } from "./machine-nodes.js";
 import { transitionLabel } from "./layout.js";
 
 /* ───────────────────────────── Phone shell ───────────────────────────── */
@@ -55,7 +62,7 @@ export function PeekBar() {
   const visible = live
     ? `${live}, ${liveStatus}`
     : node
-      ? `${node.label}${nodeActions ? "" : `, ${kindTag(mv.graph, node)}`}`
+      ? `${node.label}${nodeActions ? "" : `, ${spokenKind(mv.graph, node, mv.presentation)}`}`
       : transition
         ? `${transitionLabel(transition)}, ${label(transition.sourceId)} ${arrow} ${label(transition.targetId)}`
         : `${mv.graph.label}, ${plural(countStates(mv.graph), "state")}`;
@@ -91,17 +98,15 @@ export function PeekBar() {
           </>
         ) : node ? (
           <>
-            <span aria-hidden className="size-2 shrink-0 rounded-full bg-foreground/30" />
+            <span className="grid size-3.5 shrink-0 place-items-center">
+              <StateMark node={node} live={false} className="size-2 bg-foreground/30" />
+            </span>
             <span className="min-w-0 flex-1 truncate font-medium">
               <bdi>{node.label}</bdi>
             </span>
+            {/* The canvas's rule: only a word the shape doesn't say, or the state's meta kind. */}
             {!nodeActions && (
-              <span
-                dir="auto"
-                className="shrink-0 font-mono text-[9.5px] tracking-wider text-muted-foreground uppercase"
-              >
-                {kindTag(mv.graph, node)}
-              </span>
+              <KindBeside graph={mv.graph} node={node} presentation={mv.presentation} />
             )}
           </>
         ) : transition ? (
