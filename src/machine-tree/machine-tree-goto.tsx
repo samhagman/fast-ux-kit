@@ -1,6 +1,10 @@
 import * as React from "react";
 import { ArrowRight, CircleDot, Lock, Workflow, Zap } from "lucide-react";
-import { machineTreeAncestors } from "../core/index.js";
+import {
+  machineTransitionEvent,
+  machineTransitionTrigger,
+  machineTreeAncestors,
+} from "../core/index.js";
 import { cn } from "../lib/utils.js";
 import {
   Command,
@@ -124,7 +128,7 @@ export function GoToDialog() {
         transitions.push({
           id: row.id,
           kind: "transition",
-          label: row.transition.event || "automatic",
+          label: machineTransitionTrigger(row.transition) || "automatic",
           meta: `${source} → ${target}`,
           context: `${source} ${target} ${row.transition.guard ?? ""} ${(row.transition.actions ?? []).join(" ")}`,
           badge: row.transition.guard ? `[${row.transition.guard}]` : "transition",
@@ -152,7 +156,7 @@ export function GoToDialog() {
           const preview = view.previewOf(type);
           // Findable by the states it leaves and enters too: "Classifying" lists "Send CLASSIFIED".
           const routes = rootGraph.transitions.filter(
-            (t) => t.event === type && view.enabled.has(t.id),
+            (t) => machineTransitionEvent(t) === type && view.enabled.has(t.id),
           );
           const names = routes
             .flatMap((t) => [t.sourceId, t.targetId])
@@ -178,15 +182,13 @@ export function GoToDialog() {
       const row = rows.get(item.id);
       const status = row ? routeStateOf(row, view, rootGraph.id) : "idle";
       if (status === "idle" || !row) return item;
+      const event = row.transition ? machineTransitionEvent(row.transition) : "";
       return {
         ...item,
         status,
         badge: status === "inactive" ? item.badge : status,
-        reason:
-          status === "blocked"
-            ? shortReason(reasonOf(row, status, view), row.transition?.event)
-            : undefined,
-        event: status === "enabled" && row.transition?.event ? row.transition.event : undefined,
+        reason: status === "blocked" ? shortReason(reasonOf(row, status, view), event) : undefined,
+        event: status === "enabled" && event ? event : undefined,
       };
     };
     // A Send is ranked by what it says (its label and event) only. Matching just the names of the

@@ -30,7 +30,7 @@ import {
 } from "../components/ui/dropdown-menu.js";
 import { useTreeBase } from "./machine-tree-controller.js";
 import { useTreeLayout } from "./machine-tree-layout.js";
-import { plural } from "./machine-tree-logic.js";
+import { isAutomaticRoute, plural } from "./machine-tree-logic.js";
 import { useTreeNavigation } from "./machine-tree-navigation.js";
 import { IconButton } from "./machine-tree-primitives.js";
 import { useTreeSimulation } from "./machine-tree-run.js";
@@ -136,7 +136,7 @@ export function MachineTreeToolbar() {
                     row.kind === "transition" && "font-mono text-[11.5px]",
                   )}
                 >
-                  {row.kind === "transition" && !row.transition?.event ? "automatic" : row.label}
+                  {isAutomaticRoute(row) ? "automatic" : row.label}
                 </button>
               </React.Fragment>
             ))}

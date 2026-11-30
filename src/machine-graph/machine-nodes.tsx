@@ -9,7 +9,12 @@ import {
   SquareStack,
   StickyNote,
 } from "lucide-react";
-import type { MachineGraph, MachineNode, MachinePresentation } from "../core/index.js";
+import {
+  machineTransitionEvent,
+  type MachineGraph,
+  type MachineNode,
+  type MachinePresentation,
+} from "../core/index.js";
 import { cn } from "../lib/utils.js";
 import { simStateOf, type SimState } from "../machine-shared/machine-sim.js";
 import { focusNextFrame } from "../machine-shared/machine-focus.js";
@@ -43,7 +48,7 @@ export function startsHere(graph: MachineGraph, node: MachineNode) {
   const initial = graph.nodes.find((n) => n.id === graph.initialId);
   if (initial?.kind !== "initial") return node.id === graph.initialId;
   return graph.transitions.some(
-    (t) => t.sourceId === initial.id && !t.event && t.targetId === node.id,
+    (t) => t.sourceId === initial.id && !machineTransitionEvent(t) && t.targetId === node.id,
   );
 }
 
