@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import "./components-dom.js";
 import type { MachineDocument } from "../src/core/index.js";
-const { act, cleanup, render } = await import("@testing-library/react");
+const { act, cleanup, fireEvent, render } = await import("@testing-library/react");
 const { MachineGraphView } = await import("../src/machine-graph/index.js");
 const { TooltipProvider } = await import("../src/components/ui/tooltip.js");
 
@@ -16,13 +16,15 @@ Object.defineProperty(window.Element.prototype, "getAnimations", {
   configurable: true,
   value: () => [],
 });
-// The graph picks its phone shell from its own width: keep it on the desktop canvas.
+// The graph picks its phone shell from its own width: the desktop canvas unless a test says 375.
+let rootWidth = 1280;
 const realRect = window.HTMLElement.prototype.getBoundingClientRect;
 Object.defineProperty(window.HTMLElement.prototype, "getBoundingClientRect", {
   configurable: true,
   value(this: HTMLElement) {
     if (this.getAttribute("data-slot") !== "machine-graph") return realRect.call(this);
-    return { x: 0, y: 0, top: 0, left: 0, right: 1280, bottom: 720, width: 1280, height: 720 };
+    const width = rootWidth;
+    return { x: 0, y: 0, top: 0, left: 0, right: width, bottom: 720, width, height: 720 };
   },
 });
 Object.defineProperty(window, "matchMedia", {
@@ -39,7 +41,10 @@ Object.defineProperty(window, "matchMedia", {
 const settle = async (times = 12) => {
   for (let i = 0; i < times; i++) await act(() => new Promise((done) => setTimeout(done, 25)));
 };
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  rootWidth = 1280;
+});
 
 // An invented support case: a person is asked, an agent drafts, then it closes; checks run in parallel.
 const doc: MachineDocument = {
@@ -72,13 +77,16 @@ const doc: MachineDocument = {
         { id: "checks", label: "Checks", kind: "parallel" },
         { id: "spam", label: "Spam", kind: "compound", parentId: "checks", initialId: "spam-run" },
         { id: "spam-run", label: "Scanning", kind: "atomic", parentId: "spam" },
+        { id: "wrap", label: "Wrap-up", kind: "compound", initialId: "filing" },
+        { id: "filing", label: "Filing", kind: "atomic", parentId: "wrap" },
         { id: "closed", label: "Closed", kind: "final" },
       ],
       transitions: [
         { id: "t1", sourceId: "draft", targetId: "ask", event: "SUBMIT" },
         { id: "t2", sourceId: "ask", targetId: "agent", event: "ANSWER" },
         { id: "t3", sourceId: "agent", targetId: "checks", event: "SEND" },
-        { id: "t4", sourceId: "checks", targetId: "closed", event: "DONE" },
+        { id: "t4", sourceId: "checks", targetId: "wrap", event: "DONE" },
+        { id: "t5", sourceId: "wrap", targetId: "closed", event: "FILED" },
       ],
     },
   ],
@@ -101,12 +109,15 @@ async function graph(props: Record<string, unknown> = {}) {
   return { ...view, box };
 }
 
-/** The words a box draws on screen: each text node a word apart, whitespace collapsed. */
+/**
+ * The words drawn on screen: each text node a word apart, whitespace collapsed, without text
+ * that is only for screen readers (`.sr-only`).
+ */
 function words(element: Element) {
   const walker = element.ownerDocument.createTreeWalker(element, 4 /* NodeFilter.SHOW_TEXT */);
   const parts: string[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode())
-    parts.push(node.textContent ?? "");
+    if (!node.parentElement?.closest(".sr-only")) parts.push(node.textContent ?? "");
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
@@ -170,4 +181,147 @@ for (const [chrome, props] of views) {
     assert.ok(tag, "the host's label is drawn on the ask box");
     assert.match(tag.className, /uppercase/);
   });
+
+  test(`graph chrome=${chrome}: a compound box draws no COMPOUND; a region keeps REGION`, async () => {
+    const { box } = await graph(props);
+    assert.equal(words(box("wrap")), "Wrap-up");
+    assert.match(words(box("spam")), /^Spam region$/);
+  });
+
+  test(`graph chrome=${chrome}: a host's kindLabel is read in the accessible name`, async () => {
+    const { box } = await graph({
+      ...props,
+      presentation: { nodes: { draft: { kindLabel: "approval" }, wrap: { kindLabel: "batch" } } },
+    });
+    assert.equal(
+      box("draft").getAttribute("aria-label"),
+      "Draft, state, approval, 1 outgoing, starts here",
+    );
+    assert.match(box("wrap").getAttribute("aria-label")!, /^Wrap-up, compound state, batch, /);
+    assert.match(words(box("wrap")), /^Wrap-up batch$/, "and drawn on a container too");
+  });
 }
+
+/* ───────────────────────── The inspector's state list ───────────────────────── */
+
+/** The inspector's state list, by state name: each row's drawn words, and the row itself. */
+function stateRows(container: Element) {
+  const aside = container.querySelector("aside[aria-label=Inspector]")!;
+  return new Map(
+    [...aside.querySelectorAll<HTMLElement>("ul > li > button")].map((row) => [
+      row.querySelector("span.truncate")!.textContent!,
+      row,
+    ]),
+  );
+}
+
+test("inspector list: plain, final and compound states carry no kind word; the final keeps its ring", async () => {
+  const { container } = await graph();
+  const rows = stateRows(container);
+  assert.equal(words(rows.get("Draft")!), "Draft start");
+  assert.equal(words(rows.get("Reply drafted")!).includes("state"), false);
+  assert.equal(words(rows.get("Wrap-up")!), "Wrap-up");
+  assert.equal(words(rows.get("Filing")!), "Filing");
+  assert.equal(words(rows.get("Closed")!), "Closed");
+  assert.ok(rows.get("Closed")!.querySelector("svg.lucide-circle-dot"), "the ring icon");
+  assert.match(rows.get("Closed")!.textContent!, /Closed.*, final state$/, "still heard");
+  assert.match(rows.get("Wrap-up")!.textContent!, /, compound state$/, "still heard");
+  for (const [name, row] of rows)
+    assert.doesNotMatch(words(row), /\b(state|final|compound)\b/i, `${name}: ${words(row)}`);
+});
+
+test("inspector list: PARALLEL and REGION stay", async () => {
+  const { container } = await graph();
+  const rows = stateRows(container);
+  assert.equal(words(rows.get("Checks")!), "Checks parallel");
+  assert.equal(words(rows.get("Spam")!), "Spam region");
+});
+
+test("inspector list: a state with meta shows its kind's icon and word, compactly", async () => {
+  const { container } = await graph();
+  const ask = stateRows(container).get("Owner answers")!;
+  const tag = ask.querySelector<HTMLElement>("[data-mt-meta]");
+  assert.ok(tag, "the meta kind is drawn");
+  assert.equal(tag.dataset.mtMeta, "person");
+  assert.ok(tag.querySelector("svg.lucide-user"), "the person icon");
+  assert.equal(tag.querySelector("b")!.textContent, "Ask");
+  assert.match(tag.querySelector("b")!.className, /uppercase/);
+  assert.doesNotMatch(words(ask), /Asks role:owner/, "compact: no summary in a list row");
+});
+
+test("inspector list: a host's kindLabel wins over the meta kind and the structural word", async () => {
+  const { container } = await graph({
+    presentation: { nodes: { ask: { kindLabel: "inbox" }, checks: { kindLabel: "fan-out" } } },
+  });
+  const rows = stateRows(container);
+  assert.equal(words(rows.get("Owner answers")!), "Owner answers inbox");
+  assert.equal(rows.get("Owner answers")!.querySelector("[data-mt-meta]"), null);
+  assert.equal(words(rows.get("Checks")!), "Checks fan-out");
+});
+
+/* ───────────────────────────── The phone peek bar ───────────────────────────── */
+
+async function peek(id: string, presentation?: unknown) {
+  rootWidth = 375;
+  const { container } = await graph({
+    readOnly: true,
+    selection: { type: "node", id },
+    ...(presentation ? { presentation } : {}),
+  });
+  return container.querySelector<HTMLElement>("[data-slot=machine-peek]")!;
+}
+
+test("peek bar: a plain state shows only its name; a final state its ring and name", async () => {
+  const draft = await peek("draft");
+  assert.ok(draft, "the phone shell's peek bar");
+  assert.equal(words(draft), "Draft");
+  assert.equal(draft.getAttribute("aria-label"), "Draft, state, open inspector");
+  cleanup();
+  const closed = await peek("closed");
+  assert.equal(words(closed), "Closed");
+  assert.ok(closed.querySelector("svg.lucide-circle-dot"), "the ring icon");
+  assert.equal(closed.getAttribute("aria-label"), "Closed, final state, open inspector");
+});
+
+test("peek bar: a state with meta shows its kind; PARALLEL stays; a host's kindLabel wins", async () => {
+  const ask = await peek("ask");
+  const tag = ask.querySelector<HTMLElement>("[data-mt-meta]");
+  assert.ok(tag?.querySelector("svg.lucide-user"), "the person icon");
+  assert.equal(words(ask), "Owner answers Ask");
+  assert.equal(
+    ask.getAttribute("aria-label"),
+    "Owner answers, state, Ask: Asks role:owner, open inspector",
+  );
+  cleanup();
+  assert.equal(words(await peek("checks")), "Checks parallel");
+  cleanup();
+  const labelled = await peek("ask", { nodes: { ask: { kindLabel: "inbox" } } });
+  assert.equal(words(labelled), "Owner answers inbox");
+  assert.equal(
+    labelled.getAttribute("aria-label"),
+    "Owner answers, state, inbox, Ask: Asks role:owner, open inspector",
+  );
+});
+
+/* ───────────────────────────── The inspector's pickers ───────────────────────────── */
+
+test("pickers: a state's options carry only PARALLEL or REGION, never STATE, FINAL or COMPOUND", async () => {
+  const { container } = await graph();
+  const aside = container.querySelector("aside[aria-label=Inspector]")!;
+  const label = [...aside.querySelectorAll("label")].find(
+    (l) => l.textContent === "Initial state",
+  )!;
+  const trigger = aside.ownerDocument.getElementById(label.htmlFor)!;
+  await act(async () => {
+    fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 });
+    fireEvent.mouseDown(trigger, { button: 0 });
+    fireEvent.click(trigger);
+  });
+  await settle(4);
+  const options = [...window.document.querySelectorAll("[role=option]")].map((o) => words(o));
+  const shown = JSON.stringify(options);
+  assert.ok(options.length >= 5, `the list is open: ${shown}`);
+  for (const name of ["Draft", "Closed", "Wrap-up", "Checks parallel"])
+    assert.ok(options.includes(name), `${name} in ${shown}`);
+  for (const option of options) assert.doesNotMatch(option, /\b(state|final|compound)\b/i, option);
+});

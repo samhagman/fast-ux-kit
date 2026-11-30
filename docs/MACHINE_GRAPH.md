@@ -190,14 +190,15 @@ Canvas nodes and transitions have labeled buttons. The expandable state list pro
 A box says what is not already plain from its shape. With `chrome="full"` and
 `chrome="none"` alike:
 
-| Node                          | Header tag                                 | Under the header                    |
-| ----------------------------- | ------------------------------------------ | ----------------------------------- |
-| A state                       | None: every box is a state                 | Its `meta`, when the host gives one |
-| A final state                 | None: its double frame and ring say it     | Its `meta`, when the host gives one |
-| A submachine                  | Its **Open** control                       | Its `meta`, when the host gives one |
-| A parallel state              | `PARALLEL`: its regions run at once        | Nothing: the regions fill the box   |
-| A compound state, or a region | `COMPOUND` or `REGION`                     | Nothing: the children fill the box  |
-| Any state, with a host label  | `presentation.nodes[id].kindLabel`, if set | As above                            |
+| Node                         | Header tag                                 | Under the header                    |
+| ---------------------------- | ------------------------------------------ | ----------------------------------- |
+| A state                      | None: every box is a state                 | Its `meta`, when the host gives one |
+| A final state                | None: its double frame and ring say it     | Its `meta`, when the host gives one |
+| A submachine                 | Its **Open** control                       | Its `meta`, when the host gives one |
+| A parallel state             | `PARALLEL`: its regions run at once        | Nothing: the regions fill the box   |
+| A compound state             | None: its enclosure says it                | Nothing: the children fill the box  |
+| A region (inside a parallel) | `REGION`: it is drawn without a border     | Nothing: the children fill the box  |
+| Any state, with a host label | `presentation.nodes[id].kindLabel`, if set | As above                            |
 
 `meta` is the host's own description of what a state does: its `kind` ("Ask",
 "Agent"), an `icon` and a one-line `summary`. The box draws the icon and the kind
@@ -207,9 +208,20 @@ component. The graph leaves `details` to Machine Tree's panel. A container's box
 has no room under its header, so a compound or parallel state's `meta` is only in
 its accessible name.
 
-A node's accessible name keeps saying what it is: "Draft, state, 1 outgoing",
-"Released, final state, 0 outgoing", "Checks, parallel state, …", and for a state
-with `meta`, "Human review, state, Ask: the on-call lead approves, 1 outgoing".
+The same rule holds wherever the graph names a state on one line: the inspector's
+state list, the phone's peek bar, and the Initial state, Inside and Initial child
+pickers. A final state shows its ring before its name. A plain, final, compound or
+submachine state shows no word. In the list and the peek bar, a state with `meta`
+shows the compact form: the kind's icon and word, without the summary. The
+pickers' options are plain text and show no `meta`. `PARALLEL`
+and `REGION` stay, and a host's `kindLabel` replaces all of these. The **Kind**
+field of a selected state still names its kind: there the word is the value.
+
+A node's accessible name keeps saying what it is, even where nothing is drawn:
+"Draft, state, 1 outgoing", "Released, final state, 0 outgoing", "Checks, parallel
+state, …". A host's `kindLabel` and the state's `meta` follow: "Human review,
+state, approval, Ask: the on-call lead approves, 1 outgoing". The state list's
+rows and the peek bar say the same words.
 
 ### Find across graphs
 

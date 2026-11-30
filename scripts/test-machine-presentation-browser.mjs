@@ -6,6 +6,8 @@
 // fold buttons, and folding a container refits it, still whole and centred. The full graph shows no
 // React Flow credit either, at desktop or phone width. In both, a graph box draws no "STATE" or
 // "FINAL"; a state with metadata draws its kind's icon, name and summary in Machine Tree's tint.
+// The inspector's state list and the phone's peek bar follow the same rule, and no compound box
+// draws "COMPOUND".
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -620,6 +622,149 @@ try {
           .screenshot({ path: resolve(artifacts, `kinds-${chrome}-${width}-${scheme}.png`) });
         await page.close();
       }
+  /*
+   * The full view with the inspector open, on the incident example: the state list says no STATE,
+   * FINAL or COMPOUND; Resolved keeps its ring; Human review and Classifying show their kind's icon
+   * and word in Machine Tree's tints; each row still says what the state is to a screen reader. On
+   * a phone the inspector is the sheet, expanded; the read-only peek bar follows the same rule.
+   */
+  for (const scheme of ["light", "dark"])
+    for (const width of [1280, 375]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        colorScheme: scheme,
+        reducedMotion: "reduce",
+      });
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+      const at = `inspector, ${width}px ${scheme}`;
+      const view = '[data-slot="machine-graph"]:not([data-chrome])';
+      await page.goto(`${base}?machine=incident#/machine-graph`);
+      await page.locator(`${view} .react-flow__node[data-id="incident-review"]`).waitFor();
+      await settled(page, `${view} .react-flow__viewport`);
+      if (width === 375) {
+        await page.locator(`${view} [data-slot=machine-peek]`).click();
+        await page.getByRole("button", { name: /^Expand / }).click();
+        await page.waitForTimeout(500);
+      }
+      const inspector = `${view} [data-slot=machine-inspector]`;
+      await page.locator(`${inspector} ul > li > button`).first().waitFor();
+      const rows = await page.locator(`${inspector} ul > li > button`).evaluateAll((buttons) =>
+        Object.fromEntries(
+          buttons.map((row) => {
+            const tag = row.querySelector("[data-mt-meta] b");
+            return [
+              row.querySelector("span.truncate").textContent,
+              {
+                // Drawn words (innerText applies text-transform), without the screen-reader words.
+                shown: [...row.children]
+                  .filter((child) => !child.classList.contains("sr-only"))
+                  .map((child) => child.innerText)
+                  .join(" ")
+                  .replace(/\s+/g, " ")
+                  .trim(),
+                heard: row.textContent.replace(/\s+/g, " ").trim(),
+                ring: !!row.querySelector("svg.lucide-circle-dot"),
+                meta: row.querySelector("[data-mt-meta]")?.dataset.mtMeta ?? null,
+                icon: !!row.querySelector("[data-mt-meta] svg"),
+                tint: tag ? getComputedStyle(tag).color : null,
+              },
+            ];
+          }),
+        ),
+      );
+      const worded = Object.values(rows).filter((row) =>
+        /\b(STATE|FINAL|COMPOUND)\b/.test(row.shown),
+      );
+      check(
+        `${at}: the state list draws no STATE, FINAL or COMPOUND`,
+        Object.keys(rows).length === 5 && worded.length === 0,
+        rows,
+      );
+      check(
+        `${at}: plain states draw their names; Resolved its ring and name`,
+        rows.Investigating?.shown === "Investigating" &&
+          rows.Resolved?.shown === "Resolved" &&
+          rows.Resolved.ring,
+        [rows.Investigating, rows.Resolved],
+      );
+      check(
+        `${at}: Human review and Classifying show their kind's icon and word, in the tree's tints`,
+        rows["Human review"]?.shown === "Human review ASK" &&
+          rows["Human review"].meta === "person" &&
+          rows["Human review"].icon &&
+          rows["Human review"].tint === kindTint[scheme].person &&
+          /^Classifying (START )?AGENT$/.test(rows.Classifying?.shown ?? "") &&
+          rows.Classifying.tint === kindTint[scheme].agent,
+        [rows["Human review"], rows.Classifying, kindTint[scheme]],
+      );
+      check(
+        `${at}: each row still says what the state is to a screen reader`,
+        /, final state$/.test(rows.Resolved?.heard ?? "") &&
+          /, state, Ask: the on-call lead approves$/.test(rows["Human review"]?.heard ?? ""),
+        [rows.Resolved?.heard, rows["Human review"]?.heard],
+      );
+      await page.screenshot({
+        path: resolve(artifacts, `inspector-full-${width}-${scheme}.png`),
+      });
+      await page.close();
+    }
+  // The phone's read-only peek bar: the selected state's name and only what its shape doesn't say.
+  for (const [id, shown, heard] of [
+    ["incident-review", "Human review ASK", "Human review, state, Ask: the on-call lead approves"],
+    ["incident-done", "Resolved", "Resolved, final state"],
+    ["incident-work", "Investigating", "Investigating, state"],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 812 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    const view = '[data-slot="machine-graph"]:not([data-chrome])';
+    await page.goto(`${base}?machine=incident&readonly=1#/machine-graph`);
+    await page.locator(`${view} .react-flow__node[data-id="${id}"]`).waitFor();
+    await settled(page, `${view} .react-flow__viewport`);
+    // Resolved sits under the peek bar at this width: select by the node's own click, not a hit test.
+    await page.locator(`${view} .react-flow__node[data-id="${id}"]`).dispatchEvent("click");
+    await page.waitForTimeout(300);
+    const bar = await page.locator(`${view} [data-slot=machine-peek]`).evaluate((button) => ({
+      shown: button.innerText.replace(/\s+/g, " ").trim(),
+      label: button.getAttribute("aria-label"),
+      ring: !!button.querySelector("svg.lucide-circle-dot"),
+      meta: button.querySelector("[data-mt-meta]")?.dataset.mtMeta ?? null,
+    }));
+    check(
+      `peek bar, ${id}: draws "${shown}" and is named "${heard}, open inspector"`,
+      bar.shown === shown &&
+        bar.label === `${heard}, open inspector` &&
+        bar.ring === (id === "incident-done") &&
+        bar.meta === (id === "incident-review" ? "person" : null),
+      bar,
+    );
+    if (id === "incident-review")
+      await page.screenshot({ path: resolve(artifacts, "peek-bar-375-light.png") });
+    await page.close();
+  }
+  // The support example: a compound box draws no COMPOUND.
+  {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`${base}?machine=support#/machine-graph`);
+    const view = '[data-slot="machine-graph"]:not([data-chrome])';
+    await page.locator(`${view} .react-flow__node[data-id="support-open"]`).waitFor();
+    await settled(page, `${view} .react-flow__viewport`);
+    const header = await page
+      .locator(`${view} .react-flow__node[data-id="support-open"]`)
+      .evaluate((node) => node.innerText.split("\n")[0].trim());
+    check("node kinds, support: the compound box draws only its name", header === "Open case", {
+      header,
+    });
+    await page.locator(view).screenshot({ path: resolve(artifacts, "kinds-support-full.png") });
+    await page.close();
+  }
   // The launch example: a parallel container keeps its PARALLEL tag, its final states draw no word.
   {
     const page = await browser.newPage({

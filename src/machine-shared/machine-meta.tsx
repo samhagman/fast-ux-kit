@@ -37,6 +37,49 @@ export const metaText = (meta: MachineMeta) => [meta.kind, meta.summary].filter(
 
 const plain = (text: string): React.ReactNode => text;
 
+/** The kind's icon and name, in the kind's tint (`--mt-meta`, set by the enclosing `data-mt-meta`). */
+function MetaKind({
+  meta,
+  text,
+}: {
+  readonly meta: MachineMeta;
+  readonly text: (text: string) => React.ReactNode;
+}) {
+  const Icon = meta.icon ? META_ICON[meta.icon] : undefined;
+  return (
+    <>
+      {Icon && <Icon aria-hidden className="size-3 shrink-0 text-[color:var(--mt-meta)]" />}
+      <b
+        dir="auto"
+        className="text-[10px] font-semibold tracking-[0.06em] whitespace-nowrap text-[color:var(--mt-meta)] uppercase"
+      >
+        {text(meta.kind)}
+      </b>
+    </>
+  );
+}
+
+/**
+ * The compact form, for a line that has room for one word beside a state's name (Machine Graph's
+ * state list and peek bar): the kind's icon and name, nothing else.
+ */
+export function MachineMetaTag({
+  meta,
+  className,
+}: {
+  readonly meta: MachineMeta;
+  readonly className?: string;
+}) {
+  return (
+    <span
+      data-mt-meta={meta.icon ?? ""}
+      className={cn("inline-flex shrink-0 items-center gap-1 font-mono", className)}
+    >
+      <MetaKind meta={meta} text={plain} />
+    </span>
+  );
+}
+
 /**
  * A state's metadata, drawn the same way in Machine Tree and Machine Graph: the kind's icon and
  * name in the kind's tint (machine-meta.css), then who or what does the work, then the first
@@ -58,7 +101,6 @@ export function MachineMetaBrief({
   readonly text?: (text: string) => React.ReactNode;
   readonly className?: string;
 }) {
-  const Icon = meta.icon ? META_ICON[meta.icon] : undefined;
   const details = meta.details ?? [];
   const hidden = details.length - shown;
   return (
@@ -70,13 +112,7 @@ export function MachineMetaBrief({
       )}
     >
       <div className="flex flex-wrap items-center gap-x-1.5">
-        {Icon && <Icon aria-hidden className="size-3 shrink-0 text-[color:var(--mt-meta)]" />}
-        <b
-          dir="auto"
-          className="text-[10px] font-semibold tracking-[0.06em] whitespace-nowrap text-[color:var(--mt-meta)] uppercase"
-        >
-          {text(meta.kind)}
-        </b>
+        <MetaKind meta={meta} text={text} />
         {meta.summary && (
           <span dir="auto" className="text-[color:var(--sim-text,var(--foreground))]">
             {text(meta.summary)}

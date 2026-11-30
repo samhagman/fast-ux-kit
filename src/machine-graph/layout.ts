@@ -93,8 +93,9 @@ const MONO = 6.7;
 /** Mono label chip: max rendered width (keep in sync with the chip's max-w in the canvas). */
 export const LABEL_MAX = 300;
 /**
- * Character counts of the tag rendered in each node header: a plain or final state has none, a
- * submachine has its "open" control, a container its kind (see `GroupNode`).
+ * Character counts of the tag rendered in each node header (`shownKind`): a plain or final state
+ * has none, a submachine has its "open" control, a parallel its PARALLEL, and a compound keeps
+ * room for REGION, which it shows inside a parallel (see `GroupNode`).
  */
 const KIND_CHARS: Record<MachineNode["kind"], number> = {
   atomic: 0,

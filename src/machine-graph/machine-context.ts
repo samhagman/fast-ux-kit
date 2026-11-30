@@ -1,5 +1,6 @@
 import * as React from "react";
-import type { MachineGraph, MachineNode } from "../core/index.js";
+import type { MachineGraph, MachineNode, MachinePresentation } from "../core/index.js";
+import { metaText } from "../machine-shared/machine-meta.js";
 import type { MachineGraphController } from "./use-machine-graph.js";
 
 /**
@@ -133,6 +134,7 @@ type CanvasController = Pick<
   | "fitPending"
   | "snapshot"
   | "cursor"
+  | "presentation"
   | "activeSet"
   | "candidates"
   | "leafIds"
@@ -214,6 +216,7 @@ export function useCanvasController(
       fitPending: mv.fitPending,
       snapshot: mv.snapshot,
       cursor: mv.cursor,
+      presentation: mv.presentation,
       activeSet: diagram.activeSet,
       leafIds: diagram.leafIds,
       takenIds: diagram.takenIds,
@@ -236,6 +239,7 @@ export function useCanvasController(
       mv.fitPending,
       mv.snapshot,
       mv.cursor,
+      mv.presentation,
       diagram.activeSet,
       diagram.leafIds,
       diagram.takenIds,
@@ -290,6 +294,40 @@ export const kindTag = (graph: MachineGraph, node: MachineNode) =>
   graph.nodes.find((n) => n.id === node.parentId)?.kind === "parallel"
     ? "region"
     : KIND_LABEL[node.kind];
+/**
+ * The word a state shows beside its name, where its shape does not already say it: the host's
+ * `presentation` kind label, else "parallel" (its regions run at once) or "region" (a parallel's
+ * borderless part). A plain, final, compound or submachine state shows none: the box, its ring,
+ * its enclosure or its Open control says it. Canvas, inspector list and peek bar share it.
+ */
+export const shownKind = (
+  graph: MachineGraph,
+  node: MachineNode,
+  presentation?: MachinePresentation,
+): string | undefined => {
+  const host = presentation?.nodes?.[node.id]?.kindLabel;
+  if (host) return host;
+  const tag = kindTag(graph, node);
+  return tag === "parallel" || tag === "region" ? tag : undefined;
+};
+/**
+ * What a node is, in words for a screen reader, even where nothing is drawn: "state", "final
+ * state", "region state", then the host's kind label and the state's metadata ("Ask: …").
+ */
+export const spokenKind = (
+  graph: MachineGraph,
+  node: MachineNode,
+  presentation?: MachinePresentation,
+) =>
+  node.kind === "note"
+    ? "note"
+    : [
+        node.kind === "atomic" ? "state" : `${kindTag(graph, node)} state`,
+        presentation?.nodes?.[node.id]?.kindLabel,
+        node.meta ? metaText(node.meta) : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
 /** The shared `plural` and counts (one helper for both machine components). */
 export { plural, countStates, countTransitions } from "../machine-shared/machine-copy.js";
 

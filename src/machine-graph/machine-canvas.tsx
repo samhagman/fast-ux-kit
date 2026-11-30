@@ -172,7 +172,15 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
     const before = new Map(
       nodesRef.current.map((n) => [n.id, flow.getInternalNode(n.id)?.internals.positionAbsolute]),
     );
-    const next = buildNodes(layout, mv.graph, design, selectedNode, nodesRef.current, describedBy);
+    const next = buildNodes(
+      layout,
+      mv.graph,
+      design,
+      selectedNode,
+      nodesRef.current,
+      describedBy,
+      mv.presentation,
+    );
     const shifted = next.some((n) => {
       const was = before.get(n.id);
       const now = layout.nodes.get(n.id);
@@ -218,8 +226,9 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
       mv.fitPending.current = null;
       requestAnimationFrame(() => fitRef.current(pending === "animate"));
     }
+    // A new presentation renames nodes for screen readers (a host's kind label), so it rebuilds too.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, mv.layoutVersion, rebuild]);
+  }, [layout, mv.layoutVersion, rebuild, mv.presentation]);
 
   // A vetoed change (or one that never applied) snaps dragged nodes back to the document's layout.
   React.useEffect(() => {
