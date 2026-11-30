@@ -24,7 +24,7 @@ import {
   type ScenarioStep,
   type ScenarioResult,
 } from "../machine-shared/use-machine-simulation.js";
-import { describeBlocked, plural } from "../machine-shared/machine-copy.js";
+import { describeBlocked, listOf, plural } from "../machine-shared/machine-copy.js";
 
 /** The shared vocabulary (one `plural`, one `modCombo` for both machine components). */
 export { modCombo, plural } from "../machine-shared/machine-copy.js";
@@ -61,6 +61,65 @@ export function kindLabel(row: MachineTreeRow, parent: MachineTreeRow | undefine
     default:
       return "State";
   }
+}
+
+/**
+ * Node ids of the document, by how each state differs from another version of the machine (the
+ * host's diff). Presentation only: it never changes how the machine runs.
+ */
+export type MachineTreeChanges = {
+  readonly added?: readonly string[];
+  readonly changed?: readonly string[];
+  readonly removed?: readonly string[];
+};
+/** How one state differs: the list of `MachineTreeChanges` it is in. */
+export type MachineTreeChange = keyof MachineTreeChanges;
+const CHANGES: readonly MachineTreeChange[] = ["added", "changed", "removed"];
+/** The word a changed state's face shows ("Added"); lower-cased, it is the word its name says. */
+export const CHANGE_WORD: Record<MachineTreeChange, string> = {
+  added: "Added",
+  changed: "Changed",
+  removed: "Removed",
+};
+
+/**
+ * The host's `changes` as node id → change, keeping only states the document has (no notes):
+ * unknown ids are dropped. An id listed twice keeps the first of added, changed, removed.
+ */
+export function changeMap(
+  document: MachineDocument,
+  changes: MachineTreeChanges | undefined,
+): ReadonlyMap<string, MachineTreeChange> {
+  const map = new Map<string, MachineTreeChange>();
+  if (!changes) return map;
+  const states = new Set<string>();
+  for (const graph of document.machines)
+    for (const node of graph.nodes) if (node.kind !== "note") states.add(node.id);
+  for (const change of CHANGES)
+    for (const id of changes[change] ?? []) if (states.has(id) && !map.has(id)) map.set(id, change);
+  return map;
+}
+
+/** A row's change: real states only (a region is a drawing aid with no id in the document). */
+export const changeOf = (
+  row: MachineTreeRow,
+  changes: ReadonlyMap<string, MachineTreeChange>,
+): MachineTreeChange | undefined =>
+  row.kind === "node" && row.node && !row.region ? changes.get(row.node.id) : undefined;
+
+/** The changes in words, for a picture's description: "Added: Finance review and Routing." */
+export function describeChanges(
+  document: MachineDocument,
+  changes: ReadonlyMap<string, MachineTreeChange>,
+): string {
+  if (!changes.size) return "";
+  const nodes = document.machines.flatMap((graph) => graph.nodes);
+  const sentences: string[] = [];
+  for (const change of CHANGES) {
+    const names = nodes.filter((node) => changes.get(node.id) === change).map((n) => n.label);
+    if (names.length) sentences.push(`${CHANGE_WORD[change]}: ${listOf(names)}.`);
+  }
+  return sentences.join(" ");
 }
 
 /**

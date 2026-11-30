@@ -30,7 +30,13 @@ import { MachineSheet, sheetTabClass, sheetTabListClass } from "../machine-share
 import { describeSend, KEY } from "../machine-shared/machine-copy.js";
 import { useTreeBase } from "./machine-tree-controller.js";
 import { useTreeLayout } from "./machine-tree-layout.js";
-import { kindLabel, reasonOf, routeStateOf } from "./machine-tree-logic.js";
+import {
+  changeOf,
+  kindLabel,
+  reasonOf,
+  routeStateOf,
+  type MachineTreeChange,
+} from "./machine-tree-logic.js";
 import { useTreeNavigation } from "./machine-tree-navigation.js";
 import { useTreeSimulation } from "./machine-tree-run.js";
 import { useTree } from "./machine-tree-store.js";
@@ -181,7 +187,7 @@ export const PanelBody = React.memo(function PanelBody({
   readonly onStop: () => void;
   readonly touch: boolean;
 }) {
-  const { rows, links } = useTree();
+  const { rows, links, changes } = useTree();
   const { inspection, mode, setMode } = useTreeBase();
   const shortcut = useShortcutLabel();
   const row = selected ? rows.get(selected) : undefined;
@@ -230,6 +236,7 @@ export const PanelBody = React.memo(function PanelBody({
             reveal={onReveal}
             links={links}
             rows={rows}
+            change={changeOf(row, changes)}
           />
         ) : (
           <p className="text-[12px] leading-4 text-muted-foreground">
@@ -294,12 +301,15 @@ export function Details({
   reveal,
   links,
   rows,
+  change,
 }: {
   readonly row: MachineTreeRow;
   readonly topology: MachineTreeModel;
   readonly reveal: (id: string) => void;
   readonly links: ReadonlyMap<string, string>;
   readonly rows: ReadonlyMap<string, MachineTreeRow>;
+  /** Comparing versions: how the state differs from the other version (the `changes` prop). */
+  readonly change?: MachineTreeChange | undefined;
 }) {
   const kind = kindLabel(row, rows.get(row.parentId ?? ""));
   const link = (id: string | undefined, fallback: string) => {
@@ -401,6 +411,12 @@ export function Details({
               <>
                 <dt>id</dt>
                 <dd>{row.node.id}</dd>
+              </>
+            )}
+            {change && (
+              <>
+                <dt>change</dt>
+                <dd>{change}</dd>
               </>
             )}
             {row.node.meta && (
