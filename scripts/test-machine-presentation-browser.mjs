@@ -762,7 +762,77 @@ try {
     check("node kinds, support: the compound box draws only its name", header === "Open case", {
       header,
     });
+    // The submachine: its box's stacked-squares icon also marks its row in the state list, and the
+    // box and the row both say "submachine" to a screen reader.
+    const icon = "svg.lucide-square-stack";
+    const sub = await page
+      .locator(`${view} .react-flow__node[data-id="support-specialist"]`)
+      .evaluate(
+        (node, icon) => ({
+          icon: !!node.querySelector(icon),
+          label: node.getAttribute("aria-label"),
+        }),
+        icon,
+      );
+    const subRow = await page
+      .locator(`${view} [data-slot=machine-inspector] ul > li > button`)
+      .filter({ hasText: "Specialist process" })
+      .evaluate(
+        (row, icon) => ({
+          icon: !!row.querySelector(icon),
+          dot: !!row.querySelector("span.rounded-full"),
+          // Drawn words, without the screen-reader words.
+          shown: [...row.children]
+            .filter((child) => !child.classList.contains("sr-only"))
+            .map((child) => child.innerText)
+            .join(" ")
+            .replace(/\s+/g, " ")
+            .trim(),
+          heard: row.textContent.replace(/\s+/g, " ").trim(),
+        }),
+        icon,
+      );
+    check(
+      "node kinds, support: the submachine's row shows its box's icon, not a dot",
+      sub.icon && subRow.icon && !subRow.dot && subRow.shown === "Specialist process",
+      { sub, subRow },
+    );
+    check(
+      'node kinds, support: the submachine\'s box and row both say "submachine state"',
+      /^Specialist process, submachine state, /.test(sub.label ?? "") &&
+        /Specialist process, submachine state$/.test(subRow.heard),
+      { sub, subRow },
+    );
     await page.locator(view).screenshot({ path: resolve(artifacts, "kinds-support-full.png") });
+    await page.close();
+  }
+  // The support example on a phone: the peek bar shows the submachine's icon and says "submachine".
+  {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 812 },
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    const view = '[data-slot="machine-graph"]:not([data-chrome])';
+    await page.goto(`${base}?machine=support&readonly=1#/machine-graph`);
+    const node = `${view} .react-flow__node[data-id="support-specialist"]`;
+    await page.locator(node).waitFor();
+    await settled(page, `${view} .react-flow__viewport`);
+    await page.locator(node).dispatchEvent("click");
+    await page.waitForTimeout(300);
+    const bar = await page.locator(`${view} [data-slot=machine-peek]`).evaluate((button) => ({
+      shown: button.innerText.replace(/\s+/g, " ").trim(),
+      label: button.getAttribute("aria-label"),
+      icon: !!button.querySelector("svg.lucide-square-stack"),
+    }));
+    check(
+      'peek bar, support-specialist: draws its icon and name and is named "Specialist process, submachine state, open inspector"',
+      bar.icon &&
+        bar.shown === "Specialist process" &&
+        bar.label === "Specialist process, submachine state, open inspector",
+      bar,
+    );
+    await page.screenshot({ path: resolve(artifacts, "peek-bar-submachine-375-light.png") });
     await page.close();
   }
   // The launch example: a parallel container keeps its PARALLEL tag, its final states draw no word.

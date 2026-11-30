@@ -80,6 +80,7 @@ const doc: MachineDocument = {
         { id: "wrap", label: "Wrap-up", kind: "compound", initialId: "filing" },
         { id: "filing", label: "Filing", kind: "atomic", parentId: "wrap" },
         { id: "closed", label: "Closed", kind: "final" },
+        { id: "refund", label: "Refund", kind: "submachine", machineId: "refund-flow" },
       ],
       transitions: [
         { id: "t1", sourceId: "draft", targetId: "ask", event: "SUBMIT" },
@@ -87,10 +88,24 @@ const doc: MachineDocument = {
         { id: "t3", sourceId: "agent", targetId: "checks", event: "SEND" },
         { id: "t4", sourceId: "checks", targetId: "wrap", event: "DONE" },
         { id: "t5", sourceId: "wrap", targetId: "closed", event: "FILED" },
+        { id: "t6", sourceId: "refund", targetId: "closed", event: "REFUNDED" },
       ],
+    },
+    {
+      id: "refund-flow",
+      label: "Refund flow",
+      initialId: "refund-check",
+      nodes: [
+        { id: "refund-check", label: "Check the order", kind: "atomic" },
+        { id: "refund-paid", label: "Paid back", kind: "final" },
+      ],
+      transitions: [{ id: "r1", sourceId: "refund-check", targetId: "refund-paid", event: "PAY" }],
     },
   ],
 };
+
+/** The submachine's icon: the stacked squares its box draws before its name. */
+const SUBMACHINE_ICON = "svg.lucide-square-stack";
 
 const views = [
   ["full", {}],
@@ -200,6 +215,15 @@ for (const [chrome, props] of views) {
     assert.match(box("wrap").getAttribute("aria-label")!, /^Wrap-up, compound state, batch, /);
     assert.match(words(box("wrap")), /^Wrap-up batch$/, "and drawn on a container too");
   });
+
+  test(`graph chrome=${chrome}: a submachine box shows its icon and Open control, and says "submachine"`, async () => {
+    const { box } = await graph(props);
+    const refund = box("refund");
+    assert.ok(refund.querySelector(SUBMACHINE_ICON), "the submachine icon before its name");
+    assert.equal(refund.querySelector(".lucide-circle-dot"), null, "not a final state's ring");
+    assert.ok(refund.querySelector("button[aria-label='Open Refund flow']"), "its Open control");
+    assert.equal(refund.getAttribute("aria-label"), "Refund, submachine state, 1 outgoing");
+  });
 }
 
 /* ───────────────────────── The inspector's state list ───────────────────────── */
@@ -235,6 +259,23 @@ test("inspector list: PARALLEL and REGION stay", async () => {
   const rows = stateRows(container);
   assert.equal(words(rows.get("Checks")!), "Checks parallel");
   assert.equal(words(rows.get("Spam")!), "Spam region");
+});
+
+test("inspector list: a submachine shows its box's icon, not a dot, and is heard as a submachine", async () => {
+  const { container, box } = await graph();
+  const row = stateRows(container).get("Refund")!;
+  assert.ok(row, "the submachine is listed");
+  const icon = row.querySelector(SUBMACHINE_ICON);
+  assert.ok(icon, "the submachine icon, as on its box");
+  assert.equal(icon.getAttribute("aria-hidden"), "true", "the icon is not read out");
+  assert.equal(row.querySelector("span.rounded-full"), null, "no plain state's dot");
+  assert.equal(words(row), "Refund", "no kind word drawn: the icon says it");
+  assert.match(row.textContent!, /Refund, submachine state$/, "heard as a submachine");
+  // The row and the box say the same words.
+  assert.match(box("refund").getAttribute("aria-label")!, /^Refund, submachine state, /);
+  // Only the submachine takes it.
+  for (const [name, other] of stateRows(container))
+    if (name !== "Refund") assert.equal(other.querySelector(SUBMACHINE_ICON), null, name);
 });
 
 test("inspector list: a state with meta shows its kind's icon and word, compactly", async () => {
@@ -281,6 +322,16 @@ test("peek bar: a plain state shows only its name; a final state its ring and na
   assert.equal(words(closed), "Closed");
   assert.ok(closed.querySelector("svg.lucide-circle-dot"), "the ring icon");
   assert.equal(closed.getAttribute("aria-label"), "Closed, final state, open inspector");
+});
+
+test("peek bar: a submachine shows its box's icon and is heard as a submachine", async () => {
+  const refund = await peek("refund");
+  assert.ok(refund.querySelector(SUBMACHINE_ICON), "the submachine icon, as on its box");
+  assert.equal(refund.querySelector("span.rounded-full"), null, "no plain state's dot");
+  assert.equal(words(refund), "Refund");
+  assert.equal(refund.getAttribute("aria-label"), "Refund, submachine state, open inspector");
+  cleanup();
+  assert.equal((await peek("draft")).querySelector(SUBMACHINE_ICON), null, "only a submachine");
 });
 
 test("peek bar: a state with meta shows its kind; PARALLEL stays; a host's kindLabel wins", async () => {
