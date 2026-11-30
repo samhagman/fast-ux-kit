@@ -565,7 +565,7 @@ export function InspectPanel() {
                 className="flex h-7 w-full items-center gap-2 px-2.5 text-start transition-colors hover:bg-muted/60 coarse:h-11"
                 style={{ paddingInlineStart: 10 + depth(mv.graph.nodes, n) * 12 }}
               >
-                {/* One 12px slot, so a final state's ring and a dot keep the names aligned. */}
+                {/* One 12px slot, so a ring, a submachine's icon and a dot keep the names aligned. */}
                 <span className="grid size-3 shrink-0 place-items-center">
                   <StateMark node={n} live={mv.activeSet.has(n.id)} className="size-1.5" />
                 </span>
