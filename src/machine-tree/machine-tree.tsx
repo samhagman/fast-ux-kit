@@ -135,6 +135,14 @@ export interface MachineTreeProps extends MachineInspectionProps {
    * ("Added"), and its name and the details panel say it too. Unknown ids are ignored.
    */
   readonly changes?: MachineTreeChanges;
+  /**
+   * Brings a state into view: a node id, or several for the first of them in the tree's reading
+   * order (e.g. every id in `changes`). When the tree is drawn, and whenever the value changes, its
+   * folded ancestors open and the canvas scrolls (the canvas only, never the page) to put the state
+   * near its top. It never selects or moves focus. The same value again does not scroll again.
+   * Unknown ids, and a state outside the focused container or hidden by a search, do nothing.
+   */
+  readonly scrollToState?: string | readonly string[];
   /** Share one run between views: pass `useMachineSimulation(...)` from the host. */
   readonly simulation?: MachineSimulation;
   /** Called with the live snapshot whenever the local run changes (`null` when stopped). */

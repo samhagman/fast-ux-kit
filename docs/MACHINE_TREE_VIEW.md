@@ -289,6 +289,42 @@ notes, are ignored; an id in two lists keeps the first of added, changed,
 removed. Without `changes`, nothing is drawn differently. Only states are marked,
 not transitions. Machine Graph and the legacy `MachineTreeView` do not take it.
 
+### Bringing a state into view
+
+`scrollToState` scrolls the tree to a state: a node id, as in `changes`, not a
+row id. Give it several and it goes to the first of them in the tree's reading
+order, top to bottom as drawn, which the host cannot work out from the document.
+Two versions side by side, each opening at its first change:
+
+```tsx
+const ids = (c: MachineTreeChanges) => [
+  ...(c.added ?? []),
+  ...(c.changed ?? []),
+  ...(c.removed ?? []),
+];
+
+<div className="grid h-96 grid-cols-2 gap-4">
+  <MachineTree document={v1} label="Version 1" changes={before} scrollToState={ids(before)} />
+  <MachineTree document={v2} label="Version 2" changes={after} scrollToState={ids(after)} />
+</div>;
+```
+
+When the tree is drawn, and whenever the value changes, the state's folded
+ancestors open and the canvas scrolls so the state sits 16px below its top (and
+sideways, to its start, if it is out of view). It scrolls the canvas only, never
+the page or a scroller around the tree. While the layout settles (a fold opening,
+a font loading, the alternatives restacking), it keeps the state there for up to
+a second, and stops as soon as the user wheels, touches, clicks or types in the
+canvas.
+
+It never selects, moves focus, flashes or announces; for that, use
+`useMachineTree().reveal(rowId)`. The value is compared, not the array: the same
+ids again, in any order, do not scroll again, so a host re-rendering never undoes
+the user's own scrolling. A new `document` counts as a new value. Ids the
+document does not have do nothing, and so does a state outside the focused
+container or hidden by a search, which are the user's view. With `chrome="none"`
+the folds still open, but the box never scrolls: the picture already fits it.
+
 ### Simulation
 
 The Simulation panel retains the existing dry-run previews, payload editor,
