@@ -133,6 +133,46 @@ function ProfileForm({ report }: { report: (value: unknown) => void }) {
   );
 }
 
+/** A small notes app in an AppShell. It fills the box it is put in and collapses by that box's width. */
+function ShellDemo({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+  return (
+    <C.AppShell sidebarWidth="11rem" collapseBelow="40rem" onOpenChange={onOpenChange}>
+      <C.AppShell.Sidebar aria-label="Workspace">
+        <C.Stack gap="sm-md" className="p-3">
+          <span className="px-2 text-sm font-semibold">Field notes</span>
+          <C.Stack as="nav" aria-label="Main" gap="2xs">
+            {["Notes", "Notebooks", "Shared", "Settings"].map((section, index) => (
+              <a
+                key={section}
+                href="#component-details"
+                aria-current={index === 0 ? "page" : undefined}
+                className="rounded-md px-2 py-1.5 text-sm text-foreground no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 aria-[current]:bg-muted aria-[current]:font-medium"
+              >
+                {section}
+              </a>
+            ))}
+          </C.Stack>
+        </C.Stack>
+      </C.AppShell.Sidebar>
+      <C.AppShell.Header>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">Notes</span>
+        <C.Button size="sm">New note</C.Button>
+      </C.AppShell.Header>
+      <C.AppShell.Main as="div" className="p-4">
+        <C.Stack gap="sm">
+          {["Tide tables for March", "Survey route, north shore", "Kit list", "Call notes"].map(
+            (note) => (
+              <C.Panel key={note} padding="sm">
+                <p className="m-0 text-sm">{note}</p>
+              </C.Panel>
+            ),
+          )}
+        </C.Stack>
+      </C.AppShell.Main>
+    </C.AppShell>
+  );
+}
+
 function SettingsPanel() {
   const [name, setName] = React.useState("Quarterly planning");
   return (
@@ -857,7 +897,7 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
     '[role="meter"][aria-valuenow="45"]',
   ),
   Form: example(
-    "Submit a form without leaving this page. Clear the email to see the inline error.",
+    "Submit a form without leaving this page. Clear a required field and submit: the form stops, says what to enter and moves focus there. An email without @ shows the form's own error.",
     (s) => (
       <>
         <Lead>
@@ -865,7 +905,14 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
         </Lead>
         <Variants title="Sign in" layout="stack">
           <C.Form className="w-full max-w-sm" onSubmit={(event) => event.preventDefault()}>
-            <C.Field label="Email" name="email" type="email" autoComplete="email" required />
+            <C.Field
+              label="Email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              requiredMessage="Enter the email you signed up with."
+            />
             <C.PasswordInput label="Password" name="password" required />
             <C.Button type="submit">Sign in</C.Button>
           </C.Form>
@@ -873,7 +920,11 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
       </>
     ),
     "form",
-    [click('button[type="submit"]', ".fixture-status", "Submitted")],
+    [
+      click('button[type="submit"]', ".fixture-status", "Submitted"),
+      { target: 'input[name="name"]', event: "input", value: "", expect: "form" },
+      click('button[type="submit"]', "form", "Enter a display name."),
+    ],
   ),
   Stack: example(
     "A vertical stack uses shared spacing tokens.",
@@ -1091,6 +1142,29 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
       </>
     ),
     ".fux-split nav a",
+  ),
+  AppShell: example(
+    "A sidebar beside a header over the content. Below 40rem of its own width the sidebar moves into a drawer that the header's menu button opens.",
+    (s) => (
+      <>
+        <div className="h-80 w-full overflow-hidden rounded-lg border">
+          <ShellDemo onOpenChange={(open) => s.report(open ? "Drawer open" : "Drawer closed")} />
+        </div>
+        <Variants title="In a narrow container" layout="stack">
+          <div className="h-80 w-full max-w-sm overflow-hidden rounded-lg border">
+            <ShellDemo onOpenChange={(open) => s.report(open ? "Drawer open" : "Drawer closed")} />
+          </div>
+        </Variants>
+      </>
+    ),
+    ".fux-app-shell .fux-app-shell-main",
+    [
+      click(
+        '.fux-app-shell-header button[aria-label="Open navigation"]',
+        ".fixture-status",
+        "Drawer open",
+      ),
+    ],
   ),
   Panel: example(
     "A neutral surface groups related information.",

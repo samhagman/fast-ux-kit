@@ -6,6 +6,7 @@ import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { NavigationTree, Tree, type TreeNode } from "../src/components/collections.js";
+import { Badge, type BadgeTone } from "../src/components/ui/badge.js";
 
 Object.defineProperty(dom.window.Element.prototype, "getAnimations", {
   configurable: true,
@@ -221,12 +222,173 @@ test("badged trees render the same on the server and the client", () => {
   assert.equal(view.container.innerHTML, server);
 });
 
+const css = readFileSync(new URL("../src/components/collections.css", import.meta.url), "utf8");
+/** The declarations of the rule whose selector list is exactly `selector`. */
+function rule(selector: string) {
+  // Compared without whitespace, so a selector list the formatter wraps still matches.
+  const flat = (text: string) => text.replace(/\s+/g, "");
+  for (const [, found, body] of css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .matchAll(/(?:^|\n|\})([^{}]+)\{([^}]*)\}/g))
+    if (flat(found!) === flat(selector)) return body!;
+  return "";
+}
+
+const tones: readonly BadgeTone[] = ["neutral", "info", "success", "warning", "error"];
+
+const jobs: TreeNode[] = [
+  {
+    id: "queues",
+    label: "Queues",
+    badge: 16,
+    children: [
+      { id: "waiting", label: "Waiting", badge: 12, badgeTone: "info" },
+      { id: "failed", label: "Failed", badge: "4 failed", badgeTone: "error" },
+      { id: "done", label: "Done", badge: 30 },
+    ],
+  },
+];
+
+test("badgeTone sets data-tone on the row's badge, in either placement and in both trees", () => {
+  for (const badgePlacement of ["end", "start"] as const) {
+    const view = render(
+      <Tree
+        label="Jobs"
+        badgePlacement={badgePlacement}
+        items={tones.map((tone) => ({ id: tone, label: tone, badge: 1, badgeTone: tone }))}
+      />,
+    );
+    assert.deepEqual(
+      [...view.container.querySelectorAll(".fux-tree-badge")].map((badge) => [
+        badge.getAttribute("data-tone"),
+        badge.getAttribute("data-placement"),
+      ]),
+      tones.map((tone) => [tone, badgePlacement]),
+    );
+    cleanup();
+  }
+  const nav = render(
+    <NavigationTree
+      label="Browse"
+      items={[
+        { id: "inbox", label: "Inbox", href: "/inbox", badge: 12, badgeTone: "info" },
+        { id: "stuck", label: "Stuck", href: "/stuck", badge: 4, badgeTone: "error" },
+      ]}
+    />,
+  );
+  const stuck = nav.getByRole("treeitem", { name: spoken("Stuck, 4") });
+  assert.equal(stuck.querySelector(".fux-tree-badge")!.getAttribute("data-tone"), "error");
+  assert.equal(
+    nav.getByRole("link", { name: spoken("Stuck, 4") }).querySelector("[data-tone]"),
+    null,
+    "the tone is on the drawn badge, not in the link",
+  );
+});
+
+test("without badgeTone a badge has no data-tone, and a tone without a badge draws nothing", () => {
+  const view = render(
+    <Tree
+      label="Jobs"
+      items={[
+        { id: "done", label: "Done", badge: 30 },
+        { id: "empty", label: "Empty", badgeTone: "warning" },
+      ]}
+    />,
+  );
+  assert.equal(view.container.querySelector("[data-tone]"), null);
+  const empty = view.getByRole("treeitem", { name: "Empty" });
+  assert.equal(empty.querySelector(".fux-tree-badge"), null);
+  const markup = view.container.innerHTML;
+  cleanup();
+  const plain = render(
+    <Tree
+      label="Jobs"
+      items={[
+        { id: "done", label: "Done", badge: 30 },
+        { id: "empty", label: "Empty" },
+      ]}
+    />,
+  );
+  assert.equal(plain.container.innerHTML, markup, "a lone tone changes no markup");
+});
+
+test("a tone is colour only: the row reads the same with or without it", () => {
+  const view = render(<Tree label="Jobs" items={jobs} defaultExpandedIds={["queues"]} />);
+  assert.ok(view.getByRole("treeitem", { name: spoken("Waiting, 12") }));
+  assert.ok(view.getByRole("treeitem", { name: spoken("Failed, 4 failed") }));
+  const failed = view.getByRole("treeitem", { name: /Failed/ });
+  assert.equal(failed.querySelector(".fux-tree-badge")!.textContent, "4 failed");
+  assert.equal(failed.querySelector(".fux-tree-badge")!.getAttribute("aria-hidden"), "true");
+});
+
+test("toned trees render the same on the server and the client", () => {
+  const tree = <Tree label="Jobs" items={jobs} defaultExpandedIds={["queues"]} />;
+  const server = renderToString(tree);
+  assert.match(server, /data-tone="error"/);
+  const view = render(tree);
+  assert.equal(view.container.innerHTML, server);
+});
+
+test("each tree badge tone reads the same theme token and accent as Badge's tone", () => {
+  // Badge's tones live in its class list; read them there, so the two cannot drift apart.
+  const badge = render(<Badge tone="info">1</Badge>).container.firstElementChild!;
+  const classes = (badge.getAttribute("class") ?? "").split(/\s+/);
+  for (const tone of tones) {
+    const token = classes
+      .map((name) =>
+        name.match(new RegExp(`^data-\\[tone=${tone}\\]:\\[--fux-badge-tone:(.+)\\]$`)),
+      )
+      .find(Boolean)?.[1];
+    assert.ok(token, `Badge has a ${tone} token`);
+    assert.match(
+      rule(`.fux-tree-badge[data-tone="${tone}"]`),
+      new RegExp(`--fux-badge-tone: ${token.replace(/[()]/g, "\\$&")};`),
+      `${tone} reads ${token}, as Badge does`,
+    );
+  }
+  const badgeAccent = classes
+    .map((name) => name.match(/^\[--fux-badge-accent:(.+)\]$/))
+    .find(Boolean)![1]!
+    .replace(/_/g, " ");
+  const toned = tones.map((tone) => `[data-tone="${tone}"]`).join(", ");
+  const colours = rule(
+    `.fux-tree-badge:is(${toned}), .fux-tree-row[aria-selected="true"] .fux-tree-badge:is(${toned})`,
+  );
+  const accent = colours.match(/--fux-badge-accent: ([^;]+);/)?.[1];
+  assert.equal(accent?.replace(/\s+/g, ""), badgeAccent.replace(/\s+/g, ""), "the same accent");
+  assert.match(colours, /\bcolor: var\(--fux-badge-accent\);/, "the text takes the accent");
+  assert.match(colours, /background: color-mix\([^;]*var\(--fux-badge-tone\)[^;]*\);/);
+});
+
+test("tones key on the kit's five tones only, use tokens, and survive a selected row", () => {
+  const section = css.slice(css.indexOf(".fux-tree-badge {"), css.indexOf("/* ---- Tabs"));
+  const named = [...section.matchAll(/data-tone="([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(named.length > 0, "the tree badge has tone rules");
+  assert.deepEqual(
+    [...new Set(named)].sort(),
+    [...tones].sort(),
+    "a theme's own tones are left alone",
+  );
+  assert.doesNotMatch(section, /\[data-tone\](?!=)/, "no rule matches every data-tone");
+  const toneRules = section.slice(section.indexOf("data-tone"));
+  assert.doesNotMatch(
+    toneRules,
+    /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|\b(white|black)\b/i,
+    "tone colours are theme tokens",
+  );
+  // An untoned badge on a selected row still turns the signal colour; a toned one keeps the
+  // status it reports, so the toned rule is the more specific of the two.
+  assert.match(
+    rule('.fux-tree-row[aria-selected="true"] .fux-tree-badge'),
+    /background: var\(--signal\);\s*color: var\(--signal-foreground\);/,
+  );
+  assert.match(
+    section,
+    /\.fux-tree-row\[aria-selected="true"\]\s+\.fux-tree-badge:is\(\s*\[data-tone=/,
+  );
+});
+
 test("badge styles keep the badge whole, place it with logical margins and clip hidden text", () => {
-  const css = readFileSync(new URL("../src/components/collections.css", import.meta.url), "utf8");
-  const rule = (selector: string) => {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return css.match(new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`))?.[1] ?? "";
-  };
   assert.match(rule(".fux-tree-badge"), /flex: none;/, "a long label cannot squeeze the badge");
   assert.match(rule('.fux-tree-badge[data-placement="end"]'), /margin-inline-start:/);
   assert.match(rule('.fux-tree-badge[data-placement="start"]'), /margin-inline-end:/);

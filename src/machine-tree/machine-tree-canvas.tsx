@@ -32,6 +32,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/toolti
 import { useTreeBase } from "./machine-tree-controller.js";
 import { useTreeLayout } from "./machine-tree-layout.js";
 import {
+  CHANGE_WORD,
+  changeOf,
   hiddenActiveLeaves,
   hiddenCount,
   isFoldable,
@@ -41,6 +43,7 @@ import {
   reasonOf,
   routeStateOf,
   shortReason,
+  type MachineTreeChange,
 } from "./machine-tree-logic.js";
 import { useTreeNavigation } from "./machine-tree-navigation.js";
 import { useTreeSimulation } from "./machine-tree-run.js";
@@ -813,9 +816,11 @@ export const StateCell = React.memo(function StateCell({
 }) {
   const { visible, projected, collapsed, searching, links, rows, first, issues, layoutEpoch } =
     useTree();
+  const { changes } = useTree();
   const flags = useRowFlags(id, first);
   const row = visible.get(id)!;
   const node = row.node!;
+  const change = changeOf(row, changes);
   const container = row.childIds.some((c) => projected.get(c)?.kind === "node");
   const open = container && (searching || !collapsed.has(id));
   const routes = row.childIds.filter((c) => visible.get(c)?.kind === "transition");
@@ -837,6 +842,8 @@ export const StateCell = React.memo(function StateCell({
   const parts = [
     row.label,
     kindLabel(row, rows.get(row.parentId ?? "")).toLowerCase(),
+    // Comparing versions: "added", "changed" or "removed", in words as well as on the face.
+    change ?? "",
     row.initial && node.kind !== "initial" ? "initial" : "",
     leaf ? "active" : contains && open ? "contains active state" : "",
     container && !open ? `${hiddenCount(row, rows)} hidden` : "",
@@ -898,6 +905,7 @@ export const StateCell = React.memo(function StateCell({
         contains={contains}
         flow={flow}
         natural={!!step}
+        change={change}
       />
       {step ? (
         <StepRoutes row={row} step={step} routes={routes} folded={container && !open} />
@@ -918,6 +926,7 @@ export function StateBlock({
   contains,
   flow,
   natural,
+  change,
 }: {
   readonly row: MachineTreeVisibleRow;
   readonly flags: number;
@@ -930,6 +939,8 @@ export function StateBlock({
   readonly flow?: MachineFlow | undefined;
   /** Take the card's own width: in the flow outline a card is not stretched to its longest route. */
   readonly natural?: boolean | undefined;
+  /** Comparing versions: how this state differs from the other version (the `changes` prop). */
+  readonly change?: MachineTreeChange | undefined;
 }) {
   const {
     toggle,
@@ -1086,6 +1097,8 @@ export function StateBlock({
         <Highlight text={row.label} />
       </span>
       <IssueMark messages={issues.get(row.id)} />
+      {/* Comparing versions: the change in a word beside the name, not in colour alone. */}
+      {change && <span data-mt-change={change}>{CHANGE_WORD[change]}</span>}
       {/* Kind badge sits beside the label, not at the far edge of a wide header. */}
       {(presentation?.kindLabel || parallel || (node.kind === "compound" && !lane)) && (
         <span
@@ -1163,6 +1176,7 @@ export function StateBlock({
       data-mt-face
       data-active={leaf}
       data-sim={simState}
+      data-change={change}
       data-lane={lane || undefined}
       data-region={row.region ? "" : undefined}
       data-shut={container && !open ? "" : undefined}

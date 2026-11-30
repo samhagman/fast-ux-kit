@@ -69,13 +69,57 @@ function RequiredMark() {
 
 function ErrorMessage({
   children,
+  match = true,
   ...props
-}: Omit<React.ComponentProps<typeof FieldPrimitive.Error>, "match">) {
+}: React.ComponentProps<typeof FieldPrimitive.Error>) {
   return (
-    <FieldPrimitive.Error match {...props} className={errorClass}>
+    <FieldPrimitive.Error match={match} {...props} className={errorClass}>
       <CircleAlertIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
       <span>{children}</span>
     </FieldPrimitive.Error>
+  );
+}
+
+/**
+ * "Enter a machine name." from the label "Machine name": the article follows the sound of the
+ * first word, and a first word in capitals (an acronym) keeps them. A label that is not plain
+ * text gets "Fill in this field."
+ */
+function requiredMessageFor(label: React.ReactNode): string {
+  if (typeof label !== "string" && typeof label !== "number") return "Fill in this field.";
+  const text = String(label).trim();
+  if (!text) return "Fill in this field.";
+  const first = text.split(/\s/, 1)[0]!;
+  const acronym = first.length > 1 && first === first.toLocaleUpperCase() && /\p{L}/u.test(first);
+  const noun = acronym ? text : text.charAt(0).toLocaleLowerCase() + text.slice(1);
+  const vowelSound = acronym
+    ? /^[aefhilmnorsx]/i.test(first)
+    : /^[aeiou]/i.test(first) && !/^u[^aeiou][aeiou]/i.test(first);
+  return `Enter ${vowelSound ? "an" : "a"} ${noun}.`;
+}
+
+/**
+ * The message a required control shows when a form is submitted with it empty: the control's
+ * own `error` replaces it, then `requiredMessage`, then one made from the label.
+ */
+function RequiredError({
+  required,
+  error,
+  label,
+  message,
+  id,
+}: {
+  required?: boolean;
+  error?: React.ReactNode;
+  label: React.ReactNode;
+  message?: React.ReactNode;
+  id?: string;
+}) {
+  if (!required || error) return null;
+  return (
+    <ErrorMessage match="valueMissing" id={id}>
+      {message ?? requiredMessageFor(label)}
+    </ErrorMessage>
   );
 }
 
@@ -213,6 +257,11 @@ export interface FieldProps extends Omit<React.ComponentProps<typeof Input>, "on
   label: React.ReactNode;
   hint?: React.ReactNode;
   error?: React.ReactNode;
+  /**
+   * Shown when the field is `required` and its `Form` is submitted with it empty. Defaults to
+   * "Enter a …." made from the label.
+   */
+  requiredMessage?: React.ReactNode;
   onValueChange?: (value: string) => void;
   /** Content inside the start edge of the input: an icon, a currency sign, a scheme. */
   startAddon?: React.ReactNode;
@@ -224,6 +273,7 @@ export function Field({
   label,
   hint,
   error,
+  requiredMessage,
   onValueChange,
   className,
   startAddon,
@@ -262,6 +312,12 @@ export function Field({
         <FieldPrimitive.Description className={hintClass}>{hint}</FieldPrimitive.Description>
       )}
       {error && <ErrorMessage>{error}</ErrorMessage>}
+      <RequiredError
+        required={props.required}
+        error={error}
+        label={label}
+        message={requiredMessage}
+      />
     </FieldPrimitive.Root>
   );
 }
@@ -270,6 +326,11 @@ export interface TextAreaProps extends Omit<React.ComponentProps<typeof Textarea
   label: React.ReactNode;
   hint?: React.ReactNode;
   error?: React.ReactNode;
+  /**
+   * Shown when the text area is `required` and its `Form` is submitted with it empty. Defaults
+   * to "Enter a …." made from the label.
+   */
+  requiredMessage?: React.ReactNode;
   onValueChange?: (value: string) => void;
 }
 
@@ -277,6 +338,7 @@ export function TextArea({
   label,
   hint,
   error,
+  requiredMessage,
   className,
   onValueChange,
   ...props
@@ -285,8 +347,13 @@ export function TextArea({
   const id = props.id ?? generatedId;
   const [typed, setTyped] = React.useState(String(props.value ?? props.defaultValue ?? "").length);
   const length = props.value !== undefined ? String(props.value).length : typed;
+  // The required message's id is listed even while it is not shown; a missing id reads as nothing.
   const describedBy =
-    [props["aria-describedby"], hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+    [
+      props["aria-describedby"],
+      hint ? `${id}-hint` : null,
+      error ? `${id}-error` : props.required ? `${id}-required` : null,
+    ]
       .filter(Boolean)
       .join(" ") || undefined;
   return (
@@ -307,7 +374,8 @@ export function TextArea({
           setTyped(event.target.value.length);
           onValueChange?.(event.target.value);
         }}
-        aria-invalid={Boolean(error) || props["aria-invalid"]}
+        // Left unset without an error, so a failed check on submit can mark it invalid.
+        aria-invalid={error ? true : props["aria-invalid"]}
         aria-describedby={describedBy}
       />
       {(hint || props.maxLength) && (
@@ -334,6 +402,13 @@ export function TextArea({
         </div>
       )}
       {error && <ErrorMessage id={`${id}-error`}>{error}</ErrorMessage>}
+      <RequiredError
+        required={props.required}
+        error={error}
+        label={label}
+        message={requiredMessage}
+        id={`${id}-required`}
+      />
     </FieldPrimitive.Root>
   );
 }
@@ -439,6 +514,11 @@ export interface NumberFieldProps extends React.ComponentProps<typeof NumberPrim
   label: React.ReactNode;
   hint?: React.ReactNode;
   error?: React.ReactNode;
+  /**
+   * Shown when the field is `required` and its `Form` is submitted with it empty. Defaults to
+   * "Enter a …." made from the label.
+   */
+  requiredMessage?: React.ReactNode;
   /** A short unit shown after the value, such as "pt" or "copies". */
   unit?: React.ReactNode;
 }
@@ -446,7 +526,15 @@ export interface NumberFieldProps extends React.ComponentProps<typeof NumberPrim
 const stepperClass =
   "grid min-w-8 shrink-0 place-items-center text-muted-foreground outline-none transition-colors select-none hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground active:bg-muted/70 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4";
 
-export function NumberField({ label, hint, error, unit, className, ...props }: NumberFieldProps) {
+export function NumberField({
+  label,
+  hint,
+  error,
+  requiredMessage,
+  unit,
+  className,
+  ...props
+}: NumberFieldProps) {
   return (
     <FieldPrimitive.Root
       className="fux-field group/field"
@@ -487,6 +575,12 @@ export function NumberField({ label, hint, error, unit, className, ...props }: N
         <FieldPrimitive.Description className={hintClass}>{hint}</FieldPrimitive.Description>
       )}
       {error && <ErrorMessage>{error}</ErrorMessage>}
+      <RequiredError
+        required={props.required}
+        error={error}
+        label={label}
+        message={requiredMessage}
+      />
     </FieldPrimitive.Root>
   );
 }

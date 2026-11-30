@@ -216,6 +216,10 @@ export function MachineTreePage() {
   const [dir] = React.useState<"rtl" | undefined>(() =>
     new URLSearchParams(window.location.search).get("dir") === "rtl" ? "rtl" : undefined,
   );
+  // `?state=<id>[,<id>…]`: opens scrolled to that state (the first of several, as drawn), `scrollToState`.
+  const [scrollToState] = React.useState(
+    () => new URLSearchParams(window.location.search).get("state")?.split(",") ?? [],
+  );
   // Two instances of one machine need distinct accessible names (tree and notifications landmarks).
   const machineLabel =
     lab.document.machines.find((m) => m.id === lab.document.rootId)?.label ?? lab.label;
@@ -333,6 +337,7 @@ export function MachineTreePage() {
             {...(lab.maxItems ? { maxItems: lab.maxItems } : {})}
             {...(dir ? { dir } : {})}
             {...(pair ? { label: `${machineLabel} (top)` } : {})}
+            scrollToState={scrollToState}
             query={query}
             onQueryChange={(next) => {
               setQuery(next);

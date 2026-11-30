@@ -253,6 +253,80 @@ does not work out a kind from a state's name or its routes, so a state with no
 state's box ([What a box says](MACHINE_GRAPH.md#what-a-box-says)); the legacy
 `MachineTreeView` ignores it.
 
+### Comparing versions
+
+To show two versions of a machine side by side, draw each with its own tree and
+pass the host's diff as `changes`: the node ids of that document that were
+added, changed or removed. The tree does not diff anything itself.
+
+```tsx
+import { MachineTree, type MachineTreeChanges } from "@samhagman/fast-ux-kit/machine-tree";
+
+// vendor-onboarding v1 → v2, from the host's diff.
+const before: MachineTreeChanges = { changed: ["securityReview"], removed: ["legalReview"] };
+const after: MachineTreeChanges = {
+  added: ["financeReview", "routing"],
+  changed: ["securityReview"],
+};
+
+<div className="grid grid-cols-2 gap-4">
+  <MachineTree document={v1} chrome="none" label="Version 1" changes={before} />
+  <MachineTree document={v2} chrome="none" label="Version 2" changes={after} />
+</div>;
+```
+
+| Where             | What it shows                                             |
+| ----------------- | --------------------------------------------------------- |
+| The state's face  | `data-change` and a 2px edge on its inline start          |
+| Beside its name   | "Added", "Changed" or "Removed" (`data-mt-change`)        |
+| A screen reader   | "Finance review, state, added"                            |
+| The details panel | A `change` fact when the state is selected                |
+| `chrome="none"`   | Its description adds "Added: Finance review and Routing." |
+
+The default colours are the kit's `--success` (added), `--warning` (changed) and
+`--destructive` (removed), through `--mt-change`. A theme restyles
+`[data-mt-face][data-change]` and `[data-mt-change]`. The word is always there,
+so the change never rests on colour alone. Ids the document does not have, and
+notes, are ignored; an id in two lists keeps the first of added, changed,
+removed. Without `changes`, nothing is drawn differently. Only states are marked,
+not transitions. Machine Graph and the legacy `MachineTreeView` do not take it.
+
+### Bringing a state into view
+
+`scrollToState` scrolls the tree to a state: a node id, as in `changes`, not a
+row id. Give it several and it goes to the first of them in the tree's reading
+order, top to bottom as drawn, which the host cannot work out from the document.
+Two versions side by side, each opening at its first change:
+
+```tsx
+const ids = (c: MachineTreeChanges) => [
+  ...(c.added ?? []),
+  ...(c.changed ?? []),
+  ...(c.removed ?? []),
+];
+
+<div className="grid h-96 grid-cols-2 gap-4">
+  <MachineTree document={v1} label="Version 1" changes={before} scrollToState={ids(before)} />
+  <MachineTree document={v2} label="Version 2" changes={after} scrollToState={ids(after)} />
+</div>;
+```
+
+When the tree is drawn, and whenever the value changes, the state's folded
+ancestors open and the canvas scrolls so the state sits 16px below its top (and
+sideways, to its start, if it is out of view). It scrolls the canvas only, never
+the page or a scroller around the tree. While the layout settles (a fold opening,
+a font loading, the alternatives restacking), it keeps the state there for up to
+a second, and stops as soon as the user wheels, touches, clicks or types in the
+canvas.
+
+It never selects, moves focus, flashes or announces; for that, use
+`useMachineTree().reveal(rowId)`. The value is compared, not the array: the same
+ids again, in any order, do not scroll again, so a host re-rendering never undoes
+the user's own scrolling. A new `document` counts as a new value. Ids the
+document does not have do nothing, and so does a state outside the focused
+container or hidden by a search, which are the user's view. With `chrome="none"`
+the folds still open, but the box never scrolls: the picture already fits it.
+
 ### Simulation
 
 The Simulation panel retains the existing dry-run previews, payload editor,

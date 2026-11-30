@@ -7,6 +7,7 @@ import { Accordion } from "@base-ui/react/accordion";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -22,6 +23,7 @@ import {
   SearchXIcon,
   XIcon,
 } from "lucide-react";
+import type { BadgeTone } from "./ui/badge.js";
 import { Button } from "./ui/button.js";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList } from "./ui/breadcrumb.js";
 import {
@@ -33,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.js";
 import { Skeleton } from "./ui/skeleton.js";
+import { Checkbox as CheckboxControl } from "./ui/checkbox.js";
 import { cn } from "../lib/utils.js";
 
 export interface CollectionOption {
@@ -381,11 +384,38 @@ interface SelectionProps {
   multiple?: boolean;
 }
 
-function useCollection(options: readonly CollectionOption[], props: SelectionProps) {
-  if (new Set(options.map((option) => option.id)).size !== options.length)
-    throw new Error("Collection item ids must be unique.");
+/** What a windowed collection gives `useCollection` so focus can reach items that are not mounted. */
+interface CollectionWindow {
+  /** Scrolls the item into view. It is focused once it is mounted. */
+  reveal: (id: string) => void;
+  /** How many items PageUp and PageDown move by. */
+  pageSize: () => number;
+}
+
+/** Items that also act, as a table's rows do with `onRowAction`. */
+interface CollectionAction {
+  /** Called for Enter on an item and for a click on it. */
+  onAction?: (id: string) => void;
+  /** False when the items act but cannot be selected. Defaults to true. */
+  selectable?: boolean;
+}
+
+/** Clicks on these, inside an item, are theirs: they neither select nor act on the item. */
+const itemControls =
+  "button, a, input, textarea, select, label, [role='button'], [role='link'], [role='checkbox'], [role='switch'], [role='menuitem'], [contenteditable='true']";
+
+function useCollection(
+  options: readonly CollectionOption[],
+  props: SelectionProps,
+  windowed?: CollectionWindow,
+  { onAction, selectable = true }: CollectionAction = {},
+) {
+  const ids = new Set(options.map((option) => option.id));
+  if (ids.size !== options.length) throw new Error("Collection item ids must be unique.");
   const [own, setOwn] = React.useState<readonly string[]>(props.defaultValue ?? []);
-  const selection = (props.value ?? own).filter((id) => options.some((option) => option.id === id));
+  const selection = (props.value ?? own).filter((id) => ids.has(id));
+  const selected = new Set(selection);
+  const pendingFocus = React.useRef<string | null>(null);
   const [focused, setFocused] = React.useState<string | null>(null);
   const anchor = React.useRef<string | null>(null);
   const elements = React.useRef(new Map<string, HTMLElement>());
@@ -394,7 +424,7 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
   const enabled = options.filter((option) => !option.disabled);
   const activeId = enabled.some((option) => option.id === focused)
     ? focused
-    : (enabled.find((option) => selection.includes(option.id))?.id ?? enabled[0]?.id);
+    : (enabled.find((option) => selected.has(option.id))?.id ?? enabled[0]?.id);
   React.useEffect(() => {
     if (focused && activeId !== focused && focusWithin.current && activeId) {
       setFocused(activeId);
@@ -416,7 +446,7 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
           .slice(Math.min(start, end), Math.max(start, end) + 1)
           .map((option) => option.id);
     } else if (props.multiple && toggle)
-      next = selection.includes(id)
+      next = selected.has(id)
         ? selection.filter((selected) => selected !== id)
         : [...selection, id];
     if (!range) anchor.current = id;
@@ -425,7 +455,15 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
   function focus(id: string | undefined) {
     if (!id || !enabled.some((option) => option.id === id)) return;
     setFocused(id);
-    elements.current.get(id)?.focus();
+    if (!windowed) {
+      elements.current.get(id)?.focus();
+      return;
+    }
+    // A windowed item may not be mounted yet: scroll to it, then focus it when its ref arrives.
+    windowed.reveal(id);
+    const element = elements.current.get(id);
+    if (element) element.focus({ preventScroll: true });
+    else pendingFocus.current = id;
   }
   function key(event: React.KeyboardEvent<HTMLElement>, id: string) {
     if (event.target !== event.currentTarget || !enabled.some((option) => option.id === id)) return;
@@ -435,7 +473,16 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
     else if (event.key === "ArrowUp") target = enabled[Math.max(index - 1, 0)]?.id;
     else if (event.key === "Home") target = enabled[0]?.id;
     else if (event.key === "End") target = enabled.at(-1)?.id;
-    else if (event.key === " " || event.key === "Enter") {
+    else if (windowed && event.key === "PageDown")
+      target = enabled[Math.min(index + Math.max(1, windowed.pageSize()), enabled.length - 1)]?.id;
+    else if (windowed && event.key === "PageUp")
+      target = enabled[Math.max(index - Math.max(1, windowed.pageSize()), 0)]?.id;
+    else if (event.key === "Enter" && onAction) {
+      event.preventDefault();
+      onAction(id);
+      return;
+    } else if (event.key === " " || event.key === "Enter") {
+      if (!selectable) return;
       event.preventDefault();
       select(id, props.multiple, event.shiftKey);
       return;
@@ -464,7 +511,8 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
       if (event.shiftKey && props.multiple && !anchor.current) anchor.current = id;
       focus(target);
       if (event.shiftKey && props.multiple) select(target, false, true);
-      else if (!props.multiple && !event.ctrlKey && !event.metaKey) select(target);
+      // Single selection follows focus, unless items act: then Space is what selects.
+      else if (!props.multiple && !onAction && !event.ctrlKey && !event.metaKey) select(target);
     }
   }
   function itemProps(option: CollectionOption) {
@@ -472,9 +520,13 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
       ref: (element: HTMLElement | null) => {
         if (element) elements.current.set(option.id, element);
         else elements.current.delete(option.id);
+        if (element && pendingFocus.current === option.id) {
+          pendingFocus.current = null;
+          element.focus({ preventScroll: true });
+        }
       },
       tabIndex: option.id === activeId ? 0 : -1,
-      "aria-selected": selection.includes(option.id),
+      "aria-selected": selectable ? selected.has(option.id) : undefined,
       "aria-disabled": option.disabled || undefined,
       onFocus: () => {
         focusWithin.current = true;
@@ -487,18 +539,23 @@ function useCollection(options: readonly CollectionOption[], props: SelectionPro
       },
       onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => key(event, option.id),
       onClick: (event: React.MouseEvent<HTMLElement>) => {
-        if (
-          event.target !== event.currentTarget &&
-          (event.target as Element).closest("button, a, input, textarea, select")
-        )
+        const control = (event.target as Element).closest(itemControls);
+        if (control && control !== event.currentTarget && event.currentTarget.contains(control))
           return;
+        // An item that acts takes a plain click as its action; Ctrl, ⌘ and Shift still select.
+        const modified = event.ctrlKey || event.metaKey || event.shiftKey;
+        if (onAction && !(selectable && modified)) {
+          focus(option.id);
+          if (enabled.some((candidate) => candidate.id === option.id)) onAction(option.id);
+          return;
+        }
         if (event.shiftKey && !anchor.current) anchor.current = activeId ?? null;
         focus(option.id);
         select(option.id, event.ctrlKey || event.metaKey, event.shiftKey);
       },
     };
   }
-  return { selection, itemProps, focus, select };
+  return { selection, selected, enabled, itemProps, focus, select, update, activeId };
 }
 
 export interface ListBoxProps extends SelectionProps {
@@ -633,6 +690,31 @@ export interface TableProps<T extends { id: string }> extends SelectionProps {
   maxHeight?: string | number;
   /** Shows placeholder rows in place of the data. */
   loading?: boolean;
+  /**
+   * Keeps only the rows in view in the DOM, for thousands of rows. Needs `maxHeight` or a
+   * bounded parent. Rows take one fixed height and columns a fixed layout.
+   */
+  virtualized?: boolean;
+  /** Rows kept mounted beyond each edge of the view when `virtualized`. Defaults to 8. */
+  overscan?: number;
+  /** A virtualized row's height in pixels. Defaults to the density's: 40, or 32 when compact. */
+  rowHeight?: number;
+  /**
+   * Adds a first column with a checkbox per row, and with `multiple` a select-all checkbox in
+   * the header that shows a dash while only some rows are selected. Selection works as it does
+   * without the column: `value` or `defaultValue`, and `onValueChange`.
+   */
+  selectionColumn?: boolean;
+  /** Names a row's checkbox: "Select <rowLabel>". Defaults to the row's `id`. */
+  rowLabel?: (row: T) => string;
+  /**
+   * Opens a row: called for a click on the row and for Enter on the focused row, not for
+   * disabled rows. Clicks on a control inside the row (a button, link, input or the checkbox)
+   * stay the control's. The table becomes a grid with one tab stop, as a selectable one is.
+   * With selection, Space and the checkboxes select, and Ctrl, ⌘ or Shift with a click still
+   * select; a plain click acts instead of selecting.
+   */
+  onRowAction?: (id: string, row: T) => void;
   className?: string;
 }
 
@@ -655,34 +737,130 @@ export function Table<T extends { id: string }>({
   stickyHeader = true,
   maxHeight,
   loading,
+  virtualized = false,
+  overscan = 8,
+  rowHeight: ownRowHeight,
+  selectionColumn = false,
+  rowLabel = (row) => row.id,
+  onRowAction,
   className,
   ...props
 }: TableProps<T>) {
   const [ownSort, setSort] = React.useState<TableProps<T>["sort"]>();
   const sort = controlledSort ?? ownSort;
   const column = columns.find((candidate) => candidate.id === sort?.column);
-  const comparator =
-    column?.compare ??
-    ((left: T, right: T) => {
-      const a = column?.sortValue?.(left) ?? (left as Record<string, unknown>)[column?.id ?? ""];
-      const b = column?.sortValue?.(right) ?? (right as Record<string, unknown>)[column?.id ?? ""];
-      return typeof a === "number" && typeof b === "number"
-        ? a - b
-        : String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true });
-    });
-  const displayed = column
-    ? [...rows].sort((a, b) => comparator(a, b) * (sort?.direction === "descending" ? -1 : 1))
-    : rows;
-  const selection = useCollection(
-    displayed.map((row) => ({ id: row.id, label: row.id, disabled: isRowDisabled?.(row) })),
-    props,
+  const sortId = column?.id;
+  const sortCompare = column?.compare;
+  const sortValue = column?.sortValue;
+  const descending = sort?.direction === "descending";
+  // Sorting thousands of rows on every render is the slow part, so it waits for a real change.
+  const displayed = React.useMemo(() => {
+    if (sortId === undefined) return rows;
+    const comparator =
+      sortCompare ??
+      ((left: T, right: T) => {
+        const a = sortValue?.(left) ?? (left as Record<string, unknown>)[sortId];
+        const b = sortValue?.(right) ?? (right as Record<string, unknown>)[sortId];
+        return typeof a === "number" && typeof b === "number"
+          ? a - b
+          : String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true });
+      });
+    return [...rows].sort((a, b) => comparator(a, b) * (descending ? -1 : 1));
+  }, [rows, sortId, sortCompare, sortValue, descending]);
+  const compact = density === "compact";
+  const windowing = virtualized && !loading;
+  const rowHeight = ownRowHeight ?? (compact ? 32 : 40);
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
+  const headRef = React.useRef<HTMLTableSectionElement | null>(null);
+  const [headHeight, setHeadHeight] = React.useState(compact ? 32 : 40);
+  React.useLayoutEffect(() => {
+    const measured = windowing ? headRef.current?.offsetHeight : 0;
+    if (measured && measured !== headHeight) setHeadHeight(measured);
+  });
+  const indexById = React.useMemo(
+    () => (windowing ? new Map(displayed.map((row, index) => [row.id, index])) : null),
+    [windowing, displayed],
+  );
+  const pinned = React.useRef(-1);
+  const virtualizer = useVirtualizer({
+    count: windowing ? displayed.length : 0,
+    enabled: windowing,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => rowHeight,
+    overscan,
+    // The header sits above the rows inside the scroll box, and covers its top while it sticks.
+    scrollMargin: headHeight,
+    scrollPaddingStart: stickyHeader ? headHeight : 0,
+    getItemKey: (index) => displayed[index]?.id ?? index,
+    // The row that holds focus, or would take it on Tab, stays mounted outside the view.
+    rangeExtractor: (range) => {
+      const indexes = defaultRangeExtractor(range);
+      const pin = pinned.current;
+      if (pin < 0 || pin >= range.count || !indexes.length) return indexes;
+      if (pin < indexes[0]!) return [pin, ...indexes];
+      if (pin > indexes.at(-1)!) return [...indexes, pin];
+      return indexes;
+    },
+  });
+  const options = React.useMemo(
+    () => displayed.map((row) => ({ id: row.id, label: row.id, disabled: isRowDisabled?.(row) })),
+    [displayed, isRowDisabled],
   );
   const selectable = Boolean(
+    selectionColumn ||
     props.multiple ||
     props.value !== undefined ||
     props.defaultValue !== undefined ||
     props.onValueChange !== undefined,
   );
+  // Rows that select or act take the grid role and roving focus.
+  const interactive = selectable || onRowAction !== undefined;
+  const selection = useCollection(
+    options,
+    props,
+    windowing
+      ? {
+          reveal: (id) => {
+            const index = indexById?.get(id);
+            if (index !== undefined) virtualizer.scrollToIndex(index, { align: "auto" });
+          },
+          pageSize: () =>
+            Math.floor(((scrollRef.current?.clientHeight ?? 0) - headHeight) / rowHeight),
+        }
+      : undefined,
+    {
+      selectable,
+      onAction: onRowAction
+        ? (id) => {
+            const row = displayed.find((candidate) => candidate.id === id);
+            if (row) onRowAction(id, row);
+          }
+        : undefined,
+    },
+  );
+  // Read by rangeExtractor when the rows below ask the virtualizer for its window.
+  pinned.current =
+    windowing && selection.activeId ? (indexById?.get(selection.activeId) ?? -1) : -1;
+  const columnCount = columns.length + (selectionColumn ? 1 : 0);
+  /** A row's checkbox adds or removes that row; with single selection it can be taken back. */
+  function toggle(id: string) {
+    if (props.multiple) selection.select(id, true);
+    else if (selection.selected.has(id)) selection.update([]);
+    else selection.select(id);
+  }
+  // Select all counts only rows that can be picked; a selected disabled row stays as it is.
+  const pickable = selection.enabled.length;
+  let picked = 0;
+  if (selectionColumn && props.multiple)
+    for (const option of selection.enabled) if (selection.selected.has(option.id)) picked++;
+  function toggleAll() {
+    const all = picked === pickable;
+    selection.update(
+      options
+        .filter((option) => (option.disabled ? selection.selected.has(option.id) : !all))
+        .map((option) => option.id),
+    );
+  }
   function changeSort(id: string) {
     const next = {
       column: id,
@@ -694,30 +872,156 @@ export function Table<T extends { id: string }>({
     if (controlledSort === undefined) setSort(next);
     onSortChange?.(next);
   }
-  const compact = density === "compact";
   const cell = cn(
     "border-b border-hairline px-3 align-middle",
     compact ? "h-8 py-1 text-xs" : "h-10 py-2 text-ui",
+    windowing && "truncate",
   );
   const cssLength = (value: string | number | undefined) =>
     typeof value === "number" ? `${value}px` : value;
+  /**
+   * The row's checkbox. The row keeps keyboard focus (Space ticks it), so the checkbox is not a
+   * tab stop of its own; the whole cell, a full row high, takes a tap or a click.
+   */
+  const renderSelectCell = (row: T) => {
+    const disabled = Boolean(isRowDisabled?.(row));
+    return (
+      <td
+        className={cn(
+          cell,
+          "fux-table-select w-11 px-0 text-center",
+          !disabled && "cursor-pointer",
+        )}
+        onClick={(event) => {
+          // The row's own click would replace the selection with this row, or act on it; a tick
+          // adds to the selection.
+          event.stopPropagation();
+          if (disabled) return;
+          selection.focus(row.id);
+          if (event.target === event.currentTarget) toggle(row.id);
+        }}
+      >
+        <CheckboxControl
+          className="mx-auto"
+          tabIndex={-1}
+          aria-label={`Select ${rowLabel(row)}`}
+          checked={selection.selected.has(row.id)}
+          disabled={disabled}
+          onCheckedChange={() => toggle(row.id)}
+        />
+      </td>
+    );
+  };
+  const renderRow = (row: T, index: number) => (
+    <tr
+      key={row.id}
+      aria-rowindex={windowing ? index + 2 : undefined}
+      style={windowing ? { height: rowHeight } : undefined}
+      className={cn(
+        "fux-table-row transition-colors duration-(--fux-motion-duration) ease-(--ease-standard) hover:bg-muted/60 aria-disabled:opacity-50",
+        interactive &&
+          "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        interactive &&
+          (onRowAction ? "cursor-pointer aria-disabled:cursor-default" : "cursor-default"),
+      )}
+      {...(interactive
+        ? selection.itemProps({
+            id: row.id,
+            label: row.id,
+            disabled: isRowDisabled?.(row),
+          })
+        : {})}
+    >
+      {selectionColumn && renderSelectCell(row)}
+      {columns.map((entry) => {
+        const Cell = entry.isRowHeader ? "th" : "td";
+        return (
+          <Cell
+            key={entry.id}
+            scope={entry.isRowHeader ? "row" : undefined}
+            style={{
+              width: cssLength(entry.width),
+              maxWidth: entry.truncate ? (cssLength(entry.width) ?? "18rem") : undefined,
+            }}
+            className={cn(
+              cell,
+              columnAlign(entry),
+              entry.isRowHeader && "font-medium",
+              entry.numeric && "tabular-nums whitespace-nowrap",
+              entry.truncate && "truncate",
+            )}
+          >
+            {entry.render(row)}
+          </Cell>
+        );
+      })}
+    </tr>
+  );
+  /** An empty row that stands in for the rows outside the view, so the scroll height is real. */
+  const spacer = (key: string, height: number) =>
+    height > 0 ? (
+      <tr key={key} aria-hidden className="fux-table-spacer">
+        <td colSpan={columnCount} style={{ height, padding: 0, border: 0 }} />
+      </tr>
+    ) : null;
+  function renderWindow() {
+    const body: React.ReactNode[] = [];
+    let end = headHeight;
+    for (const item of virtualizer.getVirtualItems()) {
+      const row = displayed[item.index];
+      if (!row) continue;
+      body.push(spacer(`gap-${item.index}`, item.start - end), renderRow(row, item.index));
+      end = item.end;
+    }
+    body.push(spacer("gap-end", headHeight + displayed.length * rowHeight - end));
+    return body;
+  }
   return (
     <div
+      ref={scrollRef}
       className={cn(
         "fux-table-scroll relative overflow-auto rounded-lg border border-border bg-background",
         className,
       )}
       style={{ maxBlockSize: cssLength(maxHeight) }}
       aria-busy={loading || undefined}
+      data-virtualized={windowing || undefined}
     >
       <table
-        className="fux-data-table w-full border-separate border-spacing-0 text-start text-foreground"
+        className={cn(
+          "fux-data-table w-full border-separate border-spacing-0 text-start text-foreground",
+          windowing && "table-fixed",
+        )}
         aria-label={label}
-        role={selectable ? "grid" : undefined}
+        role={interactive ? "grid" : undefined}
         aria-multiselectable={(selectable && props.multiple) || undefined}
+        aria-rowcount={windowing ? displayed.length + 1 : undefined}
       >
-        <thead className={cn(stickyHeader && "sticky top-0 z-10")}>
-          <tr>
+        <thead ref={headRef} className={cn(stickyHeader && "sticky top-0 z-10")}>
+          <tr aria-rowindex={windowing ? 1 : undefined}>
+            {selectionColumn && (
+              <th
+                scope="col"
+                style={{ width: "2.75rem" }}
+                className={cn(
+                  "fux-table-select h-10 border-b border-border bg-muted px-0 text-center",
+                  compact && "h-8",
+                )}
+              >
+                {props.multiple ? (
+                  <CheckboxControl
+                    className="mx-auto"
+                    aria-label="Select all rows"
+                    checked={pickable > 0 && picked === pickable}
+                    indeterminate={picked > 0 && picked < pickable}
+                    disabled={pickable === 0 || loading}
+                    onCheckedChange={toggleAll}
+                  />
+                ) : (
+                  <span className="sr-only">Select</span>
+                )}
+              </th>
+            )}
             {columns.map((entry) => {
               const sorted = sort?.column === entry.id ? sort.direction : undefined;
               return (
@@ -768,6 +1072,7 @@ export function Table<T extends { id: string }>({
           {loading ? (
             Array.from({ length: 3 }, (_, index) => (
               <tr key={index} aria-hidden>
+                {selectionColumn && <td className={cell} />}
                 {columns.map((entry) => (
                   <td key={entry.id} className={cell}>
                     <Skeleton className={cn("h-3.5 w-3/4", entry.numeric && "ms-auto w-1/2")} />
@@ -776,49 +1081,14 @@ export function Table<T extends { id: string }>({
               </tr>
             ))
           ) : displayed.length ? (
-            displayed.map((row) => (
-              <tr
-                key={row.id}
-                className={cn(
-                  "fux-table-row transition-colors duration-(--fux-motion-duration) ease-(--ease-standard) hover:bg-muted/60 aria-disabled:opacity-50",
-                  selectable &&
-                    "cursor-default outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                )}
-                {...(selectable
-                  ? selection.itemProps({
-                      id: row.id,
-                      label: row.id,
-                      disabled: isRowDisabled?.(row),
-                    })
-                  : {})}
-              >
-                {columns.map((entry) => {
-                  const Cell = entry.isRowHeader ? "th" : "td";
-                  return (
-                    <Cell
-                      key={entry.id}
-                      scope={entry.isRowHeader ? "row" : undefined}
-                      style={{
-                        width: cssLength(entry.width),
-                        maxWidth: entry.truncate ? (cssLength(entry.width) ?? "18rem") : undefined,
-                      }}
-                      className={cn(
-                        cell,
-                        columnAlign(entry),
-                        entry.isRowHeader && "font-medium",
-                        entry.numeric && "tabular-nums whitespace-nowrap",
-                        entry.truncate && "truncate",
-                      )}
-                    >
-                      {entry.render(row)}
-                    </Cell>
-                  );
-                })}
-              </tr>
-            ))
+            windowing ? (
+              renderWindow()
+            ) : (
+              displayed.map((row, index) => renderRow(row, index))
+            )
           ) : (
             <tr>
-              <td colSpan={columns.length} className="px-3 py-10">
+              <td colSpan={columnCount} className="px-3 py-10">
                 {typeof emptyState === "string" ? (
                   <div className="flex flex-col items-center gap-2 text-center text-ui text-muted-foreground">
                     <InboxIcon aria-hidden className="size-5" />
@@ -848,6 +1118,12 @@ export interface TreeNode extends CollectionOption {
   badgeLabel?: string;
   /** Overrides the tree's `badgePlacement` for this row. */
   badgePlacement?: TreeBadgePlacement;
+  /**
+   * A status colour for the badge, set as `data-tone`, with the theme tokens Badge's tones use.
+   * It is colour only: the badge's text, or `badgeLabel`, says the status. Without it the badge
+   * looks as it always has.
+   */
+  badgeTone?: BadgeTone;
 }
 
 export interface TreeProps extends SelectionProps {
@@ -978,6 +1254,7 @@ function TreeView({
           <span
             className="fux-tree-badge"
             data-placement={placement}
+            data-tone={row.node.badgeTone}
             aria-hidden={treeBadgeName(row.node) ? true : undefined}
           >
             {row.node.badge}

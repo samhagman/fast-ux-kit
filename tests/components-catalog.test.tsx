@@ -102,7 +102,7 @@ after(async () => {
 });
 
 test("every canonical family and primitive has one working gallery fixture", () => {
-  assert.equal(catalog.length - primitives.length, 102);
+  assert.equal(catalog.length - primitives.length, 103);
   assert.equal(primitives.length, 11);
   assert.deepEqual(
     Object.keys(componentFixtures).sort(),
@@ -174,6 +174,46 @@ for (const entry of catalog) {
       assert.ok(
         tooltip?.id && trigger?.getAttribute("aria-describedby")?.split(/\s+/).includes(tooltip.id),
         "tooltip describes its trigger",
+      );
+    }
+    if (entry.name === "Badge") {
+      const tags = [
+        ...view.container.querySelectorAll('[data-slot="badge"][data-tone]'),
+      ] as HTMLElement[];
+      assert.deepEqual(
+        tags.map((tag) => [tag.dataset.tone, tag.textContent]),
+        [
+          ["success", "Passing"],
+          ["info", "Queued"],
+          ["warning", "Needs review"],
+          ["error", "Failing"],
+          ["neutral", "Skipped"],
+        ],
+        "status tags carry a tone",
+      );
+      for (const tag of tags) {
+        const icon = tag.firstElementChild;
+        assert.equal(icon?.getAttribute("data-slot"), "badge-icon", "the icon comes first");
+        assert.equal(icon?.getAttribute("aria-hidden"), "true");
+        assert.ok(icon?.querySelector("svg"));
+      }
+    }
+    if (entry.name === "NavigationTree") {
+      const toned = [
+        ...view.container.querySelectorAll(".fux-tree-badge[data-tone]"),
+      ] as HTMLElement[];
+      assert.deepEqual(
+        toned.map((badge) => [
+          badge.closest('[role="treeitem"]')?.querySelector("a")?.textContent,
+          badge.dataset.tone,
+          badge.textContent,
+        ]),
+        [["Broken links, 2", "error", "2"]],
+        "one badge carries a tone",
+      );
+      assert.ok(
+        view.container.querySelectorAll(".fux-tree-badge:not([data-tone])").length > 0,
+        "the other badges keep the default look",
       );
     }
   });

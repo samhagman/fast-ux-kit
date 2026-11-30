@@ -181,7 +181,7 @@
     "name": "Table",
     "exportName": "Table",
     "category": "Collections",
-    "description": "An accessible data grid with typed columns and row rendering.",
+    "description": "An accessible data grid with typed columns and row rendering, virtualized for thousands of rows.",
     "owner": "native",
     "status": "styled",
     "parts": ["Table"]
@@ -553,6 +553,15 @@
     "owner": "native",
     "status": "styled",
     "parts": ["Panel"]
+  },
+  {
+    "name": "AppShell",
+    "exportName": "AppShell",
+    "category": "Layout",
+    "description": "An application frame: a sidebar beside a header over the content, with the sidebar moving into a drawer when the shell itself is narrow.",
+    "owner": "base-ui",
+    "status": "styled",
+    "parts": ["AppShell", "AppShell.Sidebar", "AppShell.Header", "AppShell.Main"]
   },
   {
     "name": "AngleSlider",
@@ -963,7 +972,7 @@
     "name": "Badge",
     "exportName": "Badge",
     "category": "Display",
-    "description": "A short status or count label with filled, secondary, outline, ghost and danger treatments.",
+    "description": "A short status or count label with filled, secondary, outline, ghost and danger treatments, and a tone and icon for a status tag.",
     "owner": "native",
     "status": "styled",
     "parts": ["Badge"],

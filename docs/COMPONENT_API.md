@@ -1,7 +1,7 @@
 # Component API
 
 Import components from `@samhagman/fast-ux-kit/components` and load
-`@samhagman/fast-ux-kit/styles.css` once. The catalog contains 102 canonical
+`@samhagman/fast-ux-kit/styles.css` once. The catalog contains 103 canonical
 families. `componentManifest` provides each family's name, category, description,
 interaction owner and exported parts.
 
@@ -53,6 +53,22 @@ measured box is exposed as `--fux-indicator-x`, `--fux-indicator-y`,
 `SegmentGroup` moves its highlight the same way, lined up exactly with the chosen
 segment inside the group's padding, in both writing directions.
 
+Inside a `Form`, a `required` `Field`, `TextArea` or `NumberField` that is empty on
+submit stops the submit, shows an error under the control and takes focus. The
+control is marked invalid and described by the error, so a screen reader reads it
+with the label. The error is "Enter a machine name." for the label "Machine name"
+("an" before a vowel sound; a first word in capitals keeps them), or
+`requiredMessage` when given; an `error` passed in shows instead. `SearchField`
+and `PasswordInput` take `requiredMessage` too. Typing a value clears the error.
+
+```tsx
+<Form onFormSubmit={start}>
+  <Field label="Machine name" name="machine" required />
+  <Field label="Key" name="key" required requiredMessage="Enter a key, like APPROVAL-1." />
+  <Button type="submit">Start</Button>
+</Form>
+```
+
 `NumberField` uses numeric values and `min`, `max` and `step`. `RadioGroup` uses a
 single option ID. `CheckboxGroup` uses an array of option IDs. Options expose
 `id`, `label` and optional `disabled`.
@@ -72,12 +88,24 @@ guides and icon. A node's own `badgePlacement` overrides the tree's. The badge
 text joins the row's accessible name, and a navigation link's, so a reader hears
 "Inbox, 3". Give `badgeLabel` for a badge that is not plain text, such as a dot.
 
+A node's `badgeTone` colours its badge: `"neutral"`, `"info"`, `"success"`,
+`"warning"` or `"error"` (`BadgeTone`, the same as `Badge`'s `tone`), set as
+`data-tone` on the `.fux-tree-badge`. It reads the theme tokens `Badge`'s tones
+read (`--muted-foreground`, `--signal`, `--success`, `--warning`,
+`--destructive`) through the same `--fux-badge-tone` and `--fux-badge-accent`:
+the text takes the tone pulled toward the foreground and the fill a tint of it.
+A toned badge keeps its tone on a selected row, where an untoned one turns the
+signal colour. The tone is colour only, so the badge's text or `badgeLabel`
+should say the status. Without `badgeTone` a badge has no `data-tone` and looks
+as before, and only the five tones are styled, so a theme can key its own.
+
 ```tsx
 <NavigationTree
   label="Mail"
   items={[
     { id: "inbox", label: "Inbox", href: "/inbox", badge: 3 },
     { id: "drafts", label: "Drafts", href: "/drafts", badge: <Dot />, badgeLabel: "unsaved" },
+    { id: "failed", label: "Failed", href: "/failed", badge: "4 failed", badgeTone: "error" },
   ]}
 />
 ```
@@ -99,6 +127,117 @@ the portable core.
 
 `Table` takes `rows`, typed `columns` and an optional sort descriptor. A sortable
 column supplies `allowsSorting` and a comparator. Selection uses stable row IDs.
+
+`virtualized` keeps only the rows in view in the DOM, so a table of 10,000 rows
+scrolls, sorts and selects as fast as a short one. The rest of the API is the
+same: sorting, selection, `density`, the sticky header, `loading` and
+`emptyState`.
+
+```tsx
+<Table
+  label="Invoices"
+  rows={invoices} // 10,000 of them
+  columns={columns}
+  maxHeight={480}
+  multiple
+  value={selected}
+  onValueChange={setSelected}
+  virtualized
+/>
+```
+
+- The table needs a bounded height to scroll in: `maxHeight`, or a parent that
+  bounds it. Without one, every row is in view and every row mounts.
+- Every row takes one height: 40px, or 32px with `density="compact"`.
+  `rowHeight` sets another, in pixels, for rows with taller content. Cell text
+  stays on one line and is clipped with an ellipsis.
+- Columns take a fixed layout, so they hold their widths as rows scroll past.
+  A column's `width` sets it; columns without one share the rest equally.
+- `overscan` (default 8) is how many rows stay mounted beyond each edge.
+- Rows outside the view are stood in for by one empty, hidden row above and one
+  below. The table carries `aria-rowcount` (the rows plus the header) and each
+  row its `aria-rowindex`, so a screen reader announces "row 5,001 of 10,001".
+  The scroll box carries `data-virtualized`.
+- The keyboard reaches every row, mounted or not: the arrow keys, Home, End,
+  type-ahead, Shift for a range and Ctrl or ⌘ A for all. Page Up and Page Down
+  move by one view. The target scrolls into view below the sticky header and
+  takes focus. The focused row stays mounted when the view scrolls away from
+  it, so focus is never lost.
+- Keep `rows`, and each sortable column's `compare` and `sortValue`, the same
+  between renders (define them outside the component or memoize them). The sort
+  runs again only when one of them, or the sort itself, changes.
+
+Virtualizing uses `@tanstack/react-virtual`, which the kit already depends on.
+
+`selectionColumn` adds a first column with a checkbox per row. Selection is the
+table's own: `value` or `defaultValue` with `onValueChange`, controlled or not, and
+`multiple` for more than one row.
+
+```tsx
+<Table
+  label="Instances"
+  rows={instances}
+  columns={columns}
+  multiple
+  selectionColumn
+  rowLabel={(row) => `${row.key}, ${row.machine}`}
+  value={selected}
+  onValueChange={setSelected}
+/>
+```
+
+- A row's checkbox adds or removes that row, leaving the others, where a click on
+  the row replaces the selection. With single selection, ticking a checked row
+  clears it.
+- With `multiple`, the header holds a "Select all rows" checkbox. It is checked
+  when every row that can be picked is selected, shows a dash
+  (`aria-checked="mixed"`) when only some are, and selects or clears them all in
+  one `onValueChange`. Disabled rows (`isRowDisabled`) are skipped and keep their
+  state.
+- Each checkbox is named "Select " plus `rowLabel(row)`, which defaults to the
+  row's `id`.
+- Keyboard: rows stay the tab stops and Space ticks the focused row, so the row
+  checkboxes are not tab stops of their own; Tab reaches the header checkbox like
+  a sort button. Ctrl or ⌘ A still selects all.
+- Touch: the whole cell, a full row high and 44px wide, takes the tap, and the
+  row takes focus.
+- It works with `virtualized`: select all covers rows that are not mounted, and
+  the column has a fixed 44px width.
+- The cells carry `fux-table-select` for theming. `Checkbox` shows the dash for
+  `indeterminate` everywhere in the kit.
+
+`onRowAction(id, row)` opens a row: a click anywhere on the row, or Enter on the
+focused row, calls it with the row's `id` and the row itself. Use it for a list
+whose rows lead somewhere, in place of a link or an "Open" button in every row.
+
+```tsx
+<Table
+  label="Instances"
+  rows={instances}
+  columns={columns}
+  onRowAction={(id) => navigate(`/instances/${id}`)}
+/>
+```
+
+- The table becomes a grid with roving focus, as a selectable one is: one tab
+  stop into the table, and the arrow keys, Home, End and type-ahead move between
+  rows (Page Up and Page Down too when `virtualized`). Nothing in a row is an
+  extra tab stop. Without selection the rows carry no `aria-selected`.
+- A click on a control inside the row (a button, a link, an input, a label, the
+  selection checkbox, or an element with a button, link, checkbox, switch or
+  menu item role) stays the control's, and Enter on a focused control is the
+  control's too.
+- Disabled rows (`isRowDisabled`) do not act. Rows that act show a pointer.
+- With selection, the action and selection split like React Aria's
+  `selectionBehavior="toggle"` with `onRowAction`: Enter and a plain click act,
+  Space and the checkboxes (`selectionColumn`) select, and a click does not
+  change the selection. Without a checkbox column, Ctrl or ⌘ click adds or
+  removes a row and Shift click selects a range, as before; Ctrl or ⌘ A still
+  selects all. With single selection, the selection no longer follows focus: the
+  arrows only move, and Space selects the focused row.
+- Without `onRowAction` nothing changes: a click and Enter select.
+- It works with `virtualized`: Enter acts on a row reached by End or Page Down,
+  which is scrolled into view and focused first.
 
 `Tabs` accepts items containing an ID, label and content. `Menu` accepts action
 items and calls `onAction` with their IDs. `NavigationTree`, `NavigationMenu`,
@@ -233,6 +372,31 @@ import { CircleAlertIcon } from "lucide-react";
   ```
 
 - `AlertActions` holds the next step: links, buttons or both, in reading order.
+- Any other child goes straight into the alert: a `Field` showing a secret, a
+  `CommandLine`, a line of text. It sits in the content column with the title,
+  description and actions, in source order, and takes the space before it that
+  `AlertActions` takes. Only the `icon` (or a bare `svg`) uses the icon column,
+  so there is no need to wrap such content in `AlertDescription`:
+
+  ```tsx
+  <Alert variant="warning" icon={<TriangleAlertIcon />}>
+    <AlertTitle>Save the signing secret now</AlertTitle>
+    <AlertDescription>It is shown this once. Put it in your secret store.</AlertDescription>
+    <Field
+      label="Signing secret"
+      readOnly
+      value={secret}
+      endAddon={<Clipboard value={secret} label="Copy secret" iconOnly />}
+    />
+    <CommandLine label="Set the secret" command={`export SIGNING_SECRET=${secret}`} />
+    <AlertActions>
+      <Button size="sm" onClick={done}>
+        I have saved it
+      </Button>
+    </AlertActions>
+  </Alert>
+  ```
+
 - Every color mixes theme tokens: the tone reads `--signal`, `--success`,
   `--warning` or `--destructive` through `--fux-alert-tone`, over `--card`,
   `--border`, `--card-foreground` and `--muted-foreground`. Restyle all alerts
@@ -291,7 +455,8 @@ import { Grid, Panel, Row, Split, Stack } from "@samhagman/fast-ux-kit/component
   left in left-to-right text, the right in right-to-left), and after
   `Split.Main` on the inline end. Stacked, the parts keep that order, so
   reading order and visual order always agree. `side` and `stackBelow` take any
-  CSS length, or a number of pixels. `Splitter` is the resizable counterpart.
+  CSS length, or a number of pixels. `Splitter` is the resizable counterpart,
+  and [`AppShell`](#appshell) is the frame whose sidebar becomes a drawer.
 - `Panel` takes `padding`: `sm` (12px), `md` (20px, the default), `lg` (28px)
   or `none`. With `none` the content meets the frame, `Panel.Header` and
   `Panel.Footer` span it edge to edge with a 12px inset that lines up with a
@@ -301,6 +466,69 @@ import { Grid, Panel, Row, Split, Stack } from "@samhagman/fast-ux-kit/component
   hairline border and no shadow. `Panel.Header` takes `tone="band"`, which
   fills it, and `wrap`, which lets the title and actions wrap onto lines of
   their own.
+
+### AppShell
+
+`AppShell` is an application frame: a sidebar beside a header over the content.
+It is an opt-in layout for applications; nothing else in the kit renders inside
+one by default.
+
+```tsx
+import { AppShell, Button, NavigationTree } from "@samhagman/fast-ux-kit/components";
+
+<div style={{ blockSize: "100dvh" }}>
+  <AppShell sidebarWidth="15rem" collapseBelow="48rem" navLabel="Navigation">
+    <AppShell.Sidebar aria-label="Workspace">
+      <NavigationTree label="Main" items={sections} />
+    </AppShell.Sidebar>
+    <AppShell.Header>
+      <span>Notes</span>
+      <Button size="sm">New note</Button>
+    </AppShell.Header>
+    <AppShell.Main>
+      <Notes />
+    </AppShell.Main>
+  </AppShell>
+</div>;
+```
+
+- The shell fills its parent's height (`block-size: 100%`), so give the parent
+  one: the viewport for a page, or a fixed box for a mock-up. The sidebar and
+  the main area each scroll on their own; the header stays put.
+- `sidebarWidth` (default `15rem`) and `collapseBelow` (default `48rem`) take
+  any CSS length, or a number of pixels. They set `--fux-app-shell-sidebar` and
+  `--fux-app-shell-collapse-below` on the shell.
+- When the shell itself is narrower than `collapseBelow`, it collapses: the
+  sidebar leaves the page, and a menu button appears at the inline start of the
+  header. The button opens the sidebar in a `Drawer` from the inline start (the
+  left, or the right in right-to-left text). Like `Grid` and `Split`, the shell
+  follows its own width, not the viewport's, so it also collapses inside a
+  narrow column. `data-collapsed` on the shell reports `"true"` or `"false"`
+  once it has measured itself.
+- The drawer closes on Escape, on its close button, on a press outside it, and
+  when a link (`a[href]`) inside it is followed. Focus returns to the menu
+  button. Widening the shell past `collapseBelow` closes it too.
+- `navLabel` (default "Navigation") names the drawer, `menuLabel` ("Open
+  navigation") the menu button and `closeLabel` ("Close navigation") the
+  drawer's close button. `open`, `defaultOpen` and `onOpenChange` control the
+  drawer; `open` has no effect while the shell is wide.
+- `AppShell.Sidebar` renders an `aside`, `AppShell.Header` a `header` and
+  `AppShell.Main` a `main`. `as` on the sidebar and the main area renders
+  another element: a mock-up inside a page passes `as="div"` to
+  `AppShell.Main`, so the page keeps one `main` landmark. Give the sidebar an
+  `aria-label`, and put a `nav` inside it.
+- The sidebar's content is mounted in one place at a time: in the page when
+  wide, in the drawer when collapsed and open. Local state inside it does not
+  survive the move, so keep what must last (the current workspace, expanded
+  sections) in the application.
+- Server markup is the wide layout, including the menu button. The stylesheet
+  hides the sidebar or the button from the shell's width alone (a container
+  query unit, `cqi`), so a narrow page is right before any script runs and
+  hydration changes nothing.
+- A theme styles `.fux-app-shell`, `.fux-app-shell-sidebar` (with
+  `[data-drawer]` inside the drawer), `.fux-app-shell-header`,
+  `.fux-app-shell-main`, `.fux-app-shell-menu` and `.fux-app-shell-drawer`.
+  The rules between the parts use `--border`; the ground is `--background`.
 
 ## Text styles
 
@@ -617,7 +845,7 @@ toggle's tint) yourself, or pass `selection` to a `ThemeScope`.
 | Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`, `ColorWheel`                                 |
 | Feedback      | `ProgressBar`, `Meter`, `Timer`, `Toast`, `Alert`                                                                                         |
 | Files         | `DropZone`, `FileTrigger`, `DownloadTrigger`, `FileUpload`                                                                                |
-| Layout        | `Separator`, `Stack`, `Row`, `Grid`, `Split`, `Panel`, `ScrollArea`, `Splitter`, `ThemeScope`                                             |
+| Layout        | `Separator`, `Stack`, `Row`, `Grid`, `Split`, `Panel`, `AppShell`, `ScrollArea`, `Splitter`, `ThemeScope`                                 |
 | Display       | `Avatar`, `Carousel`, `Marquee`, `KeyChord`, `Frame`                                                                                      |
 | Media         | `ImageCropper`, `QrCode`, `SignaturePad`                                                                                                  |
 | Code          | `CodeBlock`, `Terminal`, `CommandLine`, `FileTree`                                                                                        |
@@ -674,6 +902,42 @@ for (const entry of componentManifest) {
 | `DropdownMenu` | Navigation | `@samhagman/fast-ux-kit/components/ui/dropdown-menu` |
 | `ContextMenu`  | Navigation | `@samhagman/fast-ux-kit/components/ui/context-menu`  |
 | `Command`      | Navigation | `@samhagman/fast-ux-kit/components/ui/command`       |
+
+A `Badge` with a `tone` and an `icon` is a status tag. `tone` is `"neutral"`,
+`"info"`, `"success"`, `"warning"` or `"error"` (`BadgeTone`, Alert's tones plus
+`neutral`), set as `data-tone`. It colours the border and the icon from the
+theme's tokens (`--muted-foreground`, `--signal`, `--success`, `--warning`,
+`--destructive`), pulled toward the foreground so they stay readable, and leaves
+the text and fill to the `variant`; with `outline` it reads as a tag. `icon`
+goes before the text in an `aria-hidden` `data-slot="badge-icon"` span, the size
+of a badge's svg; the text says the status. With `asChild` the icon goes first
+inside the child element. Without either prop a badge looks as before. The
+styles key on the `data-tone` attribute, and a `data-tone` you pass yourself
+wins over `tone`, so a theme can add tones of its own:
+`[data-slot="badge"][data-tone="paused"]` matches none of the kit's.
+
+```tsx
+<Badge variant="outline" tone="success" icon={<CircleCheckIcon />}>
+  Passing
+</Badge>
+```
+
+`Command` matches fuzzily and shows the best match first. The letters typed must
+appear in order in an item's text, its `value` or its `keywords`; words typed apart
+may match in different ones, so "sdt" finds "Switch to dark theme". Letters that
+sit together, start a word or come early score higher. Items rank within their
+group, groups rank by their best item, and the first item is highlighted; the
+arrow keys follow that order. The scoring is
+[fuzzysort](https://github.com/farzher/fuzzysort). `filter(value, search,
+keywords)` replaces it: return 0 to hide an item, and a higher number to rank it
+higher. `shouldFilter={false}` turns both off, for a list you filter yourself.
+
+While a query narrows a `Command`, a `CommandGroup` with no matching item hides,
+heading and all, and a `CommandSeparator` shows only between two groups that
+still show. `alwaysRender` keeps a separator, and a `forceMount` item keeps its
+group. The ranked order is shown with CSS `order`, so `CommandList` is a flex
+column. While a query ranks the list, its other children (`CommandEmpty`, a note)
+stay above the groups and items.
 
 `Menu` covers a plain list of actions; `DropdownMenu` adds checkbox and radio
 items, submenus and your own trigger. For a labeled input with an icon or a unit,

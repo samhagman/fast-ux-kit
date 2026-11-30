@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Autocomplete } from "@base-ui/react/autocomplete";
+import fuzzysort from "fuzzysort";
 import { SearchIcon } from "lucide-react";
 import { cn } from "../../lib/utils.js";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog.js";
@@ -14,32 +15,120 @@ type CommandEntry = {
   disabled: boolean;
   id: string;
   order: number;
+  /** The `CommandGroup` the item sits in, if any. */
+  group: string | null;
+  forceMount: boolean;
+};
+type CommandFilter = (value: string, search: string, keywords?: string[]) => number;
+/**
+ * What a query leaves showing, best first. A block is a `CommandGroup`, or an item outside any
+ * group. Blocks rank by their best item, items by their own score; ties keep source order.
+ */
+type CommandRanking = {
+  /** A query is narrowing and ranking the list. */
+  active: boolean;
+  /** Ids of the entries that show: the matches and any `forceMount` item. */
+  shown: ReadonlySet<string>;
+  /** How many entries match, leaving out `forceMount` items that do not. */
+  matched: number;
+  /** The entries that show, top to bottom. */
+  items: readonly CommandEntry[];
+  /** Entry id to its place in its block. */
+  place: ReadonlyMap<string, number>;
+  /** Block key to its place among the blocks that show. */
+  blocks: ReadonlyMap<string, number>;
+  /** The blocks that show are no longer in source order. */
+  reordered: boolean;
 };
 type CommandContextValue = {
   query: string;
   setQuery: (query: string) => void;
   active: string;
-  shouldFilter: boolean;
-  filter?: (value: string, search: string, keywords?: string[]) => number;
   entries: ReadonlyMap<string, CommandEntry>;
-  orderedEntries: readonly CommandEntry[];
+  ranking: CommandRanking;
   register: (key: string, entry: CommandEntry | null) => void;
 };
 const CommandContext = React.createContext<CommandContextValue | null>(null);
+const CommandGroupContext = React.createContext<string | null>(null);
 function useCommand() {
   const value = React.useContext(CommandContext);
   if (!value) throw new Error("Command parts must be inside Command");
   return value;
 }
-function matches(
-  entry: CommandEntry,
-  context: Pick<CommandContextValue, "query" | "shouldFilter" | "filter">,
-) {
-  if (!context.shouldFilter || !context.query.trim()) return true;
-  if (context.filter) return context.filter(entry.value, context.query, [...entry.keywords]) > 0;
-  return `${entry.label} ${entry.value} ${entry.keywords.join(" ")}`
-    .toLocaleLowerCase()
-    .includes(context.query.trim().toLocaleLowerCase());
+const blockOf = (entry: Pick<CommandEntry, "group" | "id">) => entry.group ?? `item:${entry.id}`;
+const fuzzyKeys = [
+  (entry: CommandEntry) => entry.label,
+  (entry: CommandEntry) => entry.value,
+  (entry: CommandEntry) => entry.keywords.join(" "),
+];
+/**
+ * Scores each entry for the query. With no `filter`, the letters typed must appear in order in
+ * the label, the value or the keywords; words typed apart may match in different ones. A match
+ * that sits together, starts a word or comes early scores higher.
+ */
+function scoreEntries(entries: readonly CommandEntry[], query: string, filter?: CommandFilter) {
+  const scores = new Map<string, number>();
+  if (filter) {
+    for (const entry of entries) {
+      const score = filter(entry.value, query, [...entry.keywords]);
+      if (score > 0) scores.set(entry.id, score);
+    }
+    return scores;
+  }
+  const results = fuzzysort.go(query.trim(), entries, { keys: fuzzyKeys, limit: 0, threshold: 0 });
+  for (const result of results) scores.set(result.obj.id, Math.max(result.score, Number.MIN_VALUE));
+  return scores;
+}
+function rankEntries(
+  entries: readonly CommandEntry[],
+  query: string,
+  shouldFilter: boolean,
+  filter?: CommandFilter,
+): CommandRanking {
+  if (!shouldFilter || !query.trim())
+    return {
+      active: false,
+      shown: new Set(entries.map((entry) => entry.id)),
+      matched: entries.length,
+      items: entries,
+      place: new Map(),
+      blocks: new Map(),
+      reordered: false,
+    };
+  const scores = scoreEntries(entries, query, filter);
+  const blocks = new Map<string, { best: number; first: number; members: CommandEntry[] }>();
+  for (const entry of entries) {
+    const score = scores.get(entry.id) ?? 0;
+    if (score <= 0 && !entry.forceMount) continue;
+    const key = blockOf(entry);
+    let block = blocks.get(key);
+    if (!block) blocks.set(key, (block = { best: 0, first: blocks.size, members: [] }));
+    block.best = Math.max(block.best, score);
+    block.members.push(entry);
+  }
+  const sorted = [...blocks].sort(([, a], [, b]) => b.best - a.best || a.first - b.first);
+  const items: CommandEntry[] = [];
+  const place = new Map<string, number>();
+  const ranks = new Map<string, number>();
+  sorted.forEach(([key, block], rank) => {
+    ranks.set(key, rank);
+    // Array sort is stable, so equal scores keep source order.
+    block.members
+      .sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0))
+      .forEach((entry, index) => {
+        place.set(entry.id, index);
+        items.push(entry);
+      });
+  });
+  return {
+    active: true,
+    shown: new Set(items.map((entry) => entry.id)),
+    matched: scores.size,
+    items,
+    place,
+    blocks: ranks,
+    reordered: sorted.some(([, block], rank) => block.first !== rank),
+  };
 }
 
 interface CommandProps extends Omit<React.ComponentProps<"div">, "onValueChange" | "defaultValue"> {
@@ -47,7 +136,12 @@ interface CommandProps extends Omit<React.ComponentProps<"div">, "onValueChange"
   defaultValue?: string;
   onValueChange?: (value: string) => void;
   shouldFilter?: boolean;
-  filter?: (value: string, search: string, keywords?: string[]) => number;
+  /**
+   * Scores an item for the search: 0 hides it, and higher scores rank it higher. Without it,
+   * the letters typed must appear in order in the item's text, value or keywords, and the
+   * closest matches come first.
+   */
+  filter?: CommandFilter;
   loop?: boolean;
   label?: string;
 }
@@ -79,6 +173,8 @@ function Command({
         entry.disabled === previous.disabled &&
         entry.id === previous.id &&
         entry.order === previous.order &&
+        entry.group === previous.group &&
+        entry.forceMount === previous.forceMount &&
         entry.keywords.join("\0") === previous.keywords.join("\0")
       )
         return current;
@@ -92,23 +188,22 @@ function Command({
     () => [...entries.values()].sort((a, b) => a.order - b.order),
     [entries],
   );
+  const ranking = React.useMemo(
+    () => rankEntries(orderedEntries, query, shouldFilter, filter),
+    [orderedEntries, query, shouldFilter, filter],
+  );
   const context = React.useMemo(
     () => ({
       query,
       setQuery,
       active: value ?? active,
-      shouldFilter,
-      filter,
       entries,
-      orderedEntries,
+      ranking,
       register,
     }),
-    [query, value, active, shouldFilter, filter, entries, orderedEntries, register],
+    [query, value, active, entries, ranking, register],
   );
-  const items = React.useMemo(
-    () => orderedEntries.filter((entry) => matches(entry, context)).map((entry) => entry.value),
-    [orderedEntries, query, shouldFilter, filter],
-  );
+  const items = React.useMemo(() => ranking.items.map((entry) => entry.value), [ranking]);
   return (
     <CommandContext.Provider value={context}>
       <Autocomplete.Root<string>
@@ -151,9 +246,7 @@ function Command({
               event.metaKey
             )
               return;
-            const choices = orderedEntries.filter(
-              (entry) => !entry.disabled && matches(entry, context),
-            );
+            const choices = ranking.items.filter((entry) => !entry.disabled);
             const current = choices.findIndex((entry) => entry.value === value);
             let next = current;
             switch (event.key) {
@@ -286,8 +379,10 @@ function CommandList({ className, ...props }: React.ComponentProps<"div">) {
       cmdk-list=""
       data-slot="command-list"
       aria-activedescendant={activeId}
+      // A flex column, so that a query can show its blocks best first with `order`. Children
+      // that are not ranked (the empty message, a note) stay above the ones that are.
       className={cn(
-        "no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none",
+        "no-scrollbar flex max-h-72 scroll-py-1 flex-col overflow-x-hidden overflow-y-auto outline-none *:order-first *:shrink-0",
         className,
       )}
       {...props}
@@ -296,7 +391,7 @@ function CommandList({ className, ...props }: React.ComponentProps<"div">) {
 }
 function CommandEmpty({ className, children, ...props }: React.ComponentProps<"div">) {
   const context = useCommand();
-  const empty = ![...context.entries.values()].some((entry) => matches(entry, context));
+  const empty = context.ranking.matched === 0;
   return (
     <div
       data-slot="command-empty"
@@ -308,17 +403,36 @@ function CommandEmpty({ className, children, ...props }: React.ComponentProps<"d
     </div>
   );
 }
+/**
+ * While a query leaves none of its items showing, a group hides, heading and all. A group with no
+ * `CommandItem` of its own is left alone. While a query ranks the list, the group with the best
+ * match comes first.
+ */
 function CommandGroup({
   className,
   heading,
   children,
+  hidden,
+  style,
   ...props
 }: React.ComponentProps<"div"> & { heading?: React.ReactNode }) {
+  const context = useCommand();
+  const key = React.useId();
+  const { ranking } = context;
+  const rank = ranking.blocks.get(key);
+  const empty =
+    ranking.active &&
+    rank === undefined &&
+    [...context.entries.values()].some((entry) => entry.group === key);
   return (
     <Autocomplete.Group
       cmdk-group=""
       data-slot="command-group"
-      className={cn("overflow-hidden p-1 text-foreground", className)}
+      data-command-block={key}
+      data-empty={empty || undefined}
+      hidden={hidden || empty || undefined}
+      className={cn("flex flex-col overflow-hidden p-1 text-foreground", className)}
+      style={ranking.active && rank !== undefined ? { ...style, order: 2 * rank } : style}
       {...props}
     >
       {heading && (
@@ -329,20 +443,77 @@ function CommandGroup({
           {heading}
         </Autocomplete.GroupLabel>
       )}
-      {children}
+      <CommandGroupContext.Provider value={key}>{children}</CommandGroupContext.Provider>
     </Autocomplete.Group>
   );
 }
+/**
+ * While a query narrows the list, a separator shows only between two blocks (groups, or items
+ * outside a group) that still show. In source order it stays with the block after it, so a
+ * group that drops out takes its separator with it. Once ranking has moved the blocks, the
+ * separators fill the gaps between them in turn. `alwaysRender` keeps it regardless.
+ */
 function CommandSeparator({
   className,
-  alwaysRender: _alwaysRender,
+  alwaysRender = false,
+  hidden,
+  style,
+  ref,
   ...props
 }: React.ComponentProps<"div"> & { alwaysRender?: boolean }) {
+  const { ranking } = useCommand();
+  const element = React.useRef<HTMLDivElement | null>(null);
+  // Its place among the separators, and the blocks after it in source order.
+  const [slot, setSlot] = React.useState<{ index: number; after: string }>({
+    index: -1,
+    after: "",
+  });
+  // Where the separator sits among its siblings is only known once rendered: read the DOM.
+  React.useLayoutEffect(() => {
+    const node = element.current;
+    if (!node) return;
+    const all = node.closest("[cmdk-root]")?.querySelectorAll('[data-slot="command-separator"]');
+    const index = all ? [...all].indexOf(node) : -1;
+    const after: string[] = [];
+    for (let sibling = node.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
+      const block = sibling.getAttribute("data-command-block");
+      if (block) after.push(block);
+    }
+    if (index !== slot.index || after.join("\0") !== slot.after)
+      setSlot({ index, after: after.join("\0") });
+  });
+  let shown = true;
+  let order: number | undefined;
+  if (ranking.active) {
+    if (ranking.reordered) {
+      shown = slot.index >= 0 && slot.index < ranking.blocks.size - 1;
+      order = 2 * slot.index + 1;
+    } else {
+      // Blocks keep source order: sit just before the first block after it that shows.
+      const after = slot.after ? slot.after.split("\0") : [];
+      const next = after.find((block) => ranking.blocks.has(block));
+      const rank = next === undefined ? ranking.blocks.size : ranking.blocks.get(next)!;
+      shown = next !== undefined && next === after[0] && rank > 0;
+      order = 2 * rank - 1;
+    }
+    if (alwaysRender) shown = true;
+  }
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      element.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
   return (
     <div
+      ref={setRef}
       role="separator"
       data-slot="command-separator"
+      hidden={hidden || !shown || undefined}
       className={cn("-mx-1 h-px bg-border", className)}
+      style={order === undefined ? style : { ...style, order }}
       {...props}
     />
   );
@@ -365,19 +536,24 @@ function CommandItem({
   ref,
   id: suppliedId,
   onClick,
+  style,
   ...props
 }: CommandItemProps) {
   const context = useCommand();
+  const group = React.useContext(CommandGroupContext);
   const key = React.useId();
   const id = suppliedId ?? `command-${key.replaceAll(":", "")}`;
   const element = React.useRef<HTMLDivElement | null>(null);
   const [label, setLabel] = React.useState(value ?? "");
   const resolved = value ?? label;
-  const entry = { value: resolved, label, keywords, disabled, id, order: -1 };
+  const entry = { value: resolved, label, keywords, disabled, id, order: -1, group, forceMount };
   React.useLayoutEffect(() => {
     const text = element.current?.textContent?.trim() ?? value ?? "";
     if (text !== label) setLabel(text);
-    const siblings = element.current?.closest("[cmdk-root]")?.querySelectorAll("[cmdk-item]");
+    // Source order, counting the items a query hides as well as those that show.
+    const siblings = element.current
+      ?.closest("[cmdk-root]")
+      ?.querySelectorAll("[data-command-entry]");
     const order = siblings ? [...siblings].indexOf(element.current!) : -1;
     context.register(key, { ...entry, label: text, value: value ?? text, order });
   });
@@ -390,16 +566,22 @@ function CommandItem({
     },
     [ref],
   );
-  const hidden = !forceMount && !matches(entry, context);
-  const index = context.orderedEntries
-    .filter((item) => matches(item, context))
-    .findIndex((item) => item.id === id);
+  const { ranking } = context;
+  // Before it has registered, an item shows only while no query is narrowing the list.
+  const hidden = !forceMount && ranking.active && !ranking.shown.has(id);
+  const index = ranking.items.findIndex((item) => item.id === id);
+  const block = group === null ? blockOf({ group, id }) : undefined;
   if (hidden)
     return (
-      <div hidden ref={setRef}>
+      <div hidden ref={setRef} data-command-entry="" data-command-block={block}>
         {children}
       </div>
     );
+  const place = ranking.active
+    ? group === null
+      ? ranking.blocks.get(blockOf({ group, id }))
+      : ranking.place.get(id)
+    : undefined;
   return (
     <Autocomplete.Item
       render={<div id={id} />}
@@ -407,6 +589,9 @@ function CommandItem({
       value={resolved}
       index={index < 0 ? undefined : index}
       disabled={disabled}
+      data-command-entry=""
+      data-command-block={block}
+      style={place === undefined ? style : { ...style, order: group === null ? 2 * place : place }}
       cmdk-item=""
       data-slot="command-item"
       data-value={resolved}
