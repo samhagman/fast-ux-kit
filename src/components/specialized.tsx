@@ -40,6 +40,7 @@ import { Tree, safeNavigationHref, type TreeNode } from "./collections.js";
 import { Input } from "./ui/input.js";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.js";
 import { Progress } from "./ui/progress.js";
+import type { BadgeTone } from "./ui/badge.js";
 import { buttonVariants } from "./ui/button.js";
 import { useCopy } from "../hooks/use-copy.js";
 import { useSlidingIndicator } from "../hooks/use-sliding-indicator.js";
@@ -1417,6 +1418,11 @@ export interface StepsItem {
   meta?: React.ReactNode;
   /** Trailing content at the inline end of the row, such as a sequence number. */
   aside?: React.ReactNode;
+  /**
+   * A status colour for the marker, set as `data-tone` (Badge's tones), such as a log entry that is still running
+   * (`"success"`) or stuck (`"warning"`). The entry keeps its state; without a tone the marker looks as it always has.
+   */
+  tone?: BadgeTone;
 }
 export interface StepsProps {
   label: string;
@@ -1488,6 +1494,7 @@ export function Steps({
               <span
                 aria-hidden
                 data-state={state}
+                data-tone={item.tone}
                 className={cn(
                   "grid size-6 shrink-0 place-items-center rounded-full border text-xs font-semibold tabular-nums motion-safe:transition-colors",
                   "data-[state=upcoming]:border-border data-[state=upcoming]:bg-background data-[state=upcoming]:text-muted-foreground",

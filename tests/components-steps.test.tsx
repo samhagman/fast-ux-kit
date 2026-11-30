@@ -289,3 +289,44 @@ test("log and progress parts use logical properties, so RTL mirrors them", () =>
   for (const row of rows.filter((_, i) => i !== 3 && i !== rows.length - 1))
     assert.match(String(row.getAttribute("class")), /after:start-\[/);
 });
+
+test("an entry's tone lands on its marker as data-tone; without one the marker has none", () => {
+  const view = render(
+    <Steps
+      label="Journal"
+      variant="log"
+      items={[
+        { id: "a", title: "Started in draft" },
+        { id: "b", title: "Running the agent", status: "current", tone: "success" },
+        { id: "c", title: "Stuck in review", tone: "warning" },
+        { id: "d", title: "Asked role:owner", status: "waiting", tone: "info" },
+      ]}
+    />,
+  );
+  const markers = Array.from(view.container.querySelectorAll("li span[aria-hidden][data-state]"));
+  assert.deepEqual(
+    markers.map((m) => m.getAttribute("data-tone")),
+    [null, "success", "warning", "info"],
+  );
+  // The tone colours the marker; the entry keeps its own state.
+  assert.deepEqual(
+    markers.map((m) => m.getAttribute("data-state")),
+    ["complete", "current", "complete", "waiting"],
+  );
+});
+
+test("a progress step takes a tone too", () => {
+  const view = render(
+    <Steps
+      label="Setup"
+      value={1}
+      onValueChange={() => {}}
+      items={[
+        { id: "a", title: "Account", tone: "error" },
+        { id: "b", title: "Team" },
+      ]}
+    />,
+  );
+  const marker = view.container.querySelector("li span[aria-hidden][data-state]");
+  assert.equal(marker!.getAttribute("data-tone"), "error");
+});

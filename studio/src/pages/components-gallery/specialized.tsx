@@ -736,6 +736,41 @@ export const specializedFixtures: Readonly<Record<string, ComponentFixture>> = {
             />
           </div>
         </Variants>
+        <Variants title="Log entries with a tone" layout="stack">
+          <div className="w-full max-w-xl">
+            <C.Steps
+              label="Import history"
+              variant="log"
+              items={[
+                { id: "upload", title: "Uploaded rows.csv", meta: "ada · 09:12:04", aside: "#1" },
+                {
+                  id: "validate",
+                  title: "Validating 1,204 rows",
+                  meta: "started 09:12:05",
+                  status: "current",
+                  statusLabel: "still running",
+                  tone: "success",
+                  aside: "#2",
+                },
+                {
+                  id: "mapping",
+                  title: "Column mapping needs a fix",
+                  description: "Two columns have no target.",
+                  statusLabel: "stuck",
+                  tone: "warning",
+                  aside: "#3",
+                },
+                {
+                  id: "failed",
+                  title: "Import of rows 900–950 failed",
+                  status: "error",
+                  tone: "error",
+                  aside: "#4",
+                },
+              ]}
+            />
+          </div>
+        </Variants>
       </>
     ),
     'nav[aria-label="Setup"]',
