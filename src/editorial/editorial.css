@@ -923,6 +923,17 @@
 .fux-tok-keyword {
   font-weight: 600;
 }
+/* Markup: the element's name carries the structure, the attribute's name steps back, and a
+   character reference reads as the literal it stands for. */
+.fux-tok-tag {
+  color: var(--fux-ed-accent);
+}
+.fux-tok-attr {
+  color: var(--fux-ed-ink-soft);
+}
+.fux-tok-entity {
+  color: var(--fux-ed-good);
+}
 .fux-code-notes {
   margin: 0;
   padding: 0.75rem 0.9rem;

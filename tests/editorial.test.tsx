@@ -206,7 +206,10 @@ test("the tokenizer does not mistake names, apostrophes or fragments for syntax"
     ["keyword:pass"],
   ]);
   // An apostrophe in markup and a quote inside a regular expression do not swallow the line.
-  assert.deepEqual(marked("<p>don't stop</p> // note", "tsx"), [["comment:// note"]]);
+  assert.deepEqual(marked("<p>don't stop</p> // note", "tsx"), [
+    ["tag:p", "tag:p", "comment:// note"],
+  ]);
+  assert.deepEqual(marked("<p>don't stop</p> // note", "ts"), [["comment:// note"]]);
   assert.deepEqual(marked("const re = /it's/gi; const n = a / b / 2;", "ts"), [
     ["keyword:const", "string:/it's/gi", "keyword:const", "number:2"],
   ]);
@@ -234,6 +237,142 @@ test("the tokenizer does not mistake names, apostrophes or fragments for syntax"
   // Windows line endings leave nothing behind.
   const crlf = Editorial.tokenizeCode("a\r\nb", "ts");
   assert.deepEqual(crlf, [[{ kind: "plain", text: "a" }], [{ kind: "plain", text: "b" }]]);
+});
+
+const markedTokens = (code: string, language: string) => {
+  const lines = Editorial.tokenizeCode(code, language);
+  assert.equal(lines.map((line) => line.map((token) => token.text).join("")).join("\n"), code);
+  return lines.map((line) =>
+    line.filter((token) => token.kind !== "plain").map((token) => `${token.kind}:${token.text}`),
+  );
+};
+
+test("markup marks tags, attribute names, values, comments and entities", () => {
+  assert.deepEqual(
+    markedTokens(
+      '<!-- the action -->\n<button class="button" disabled>Approve &amp; send</button>',
+      "html",
+    ),
+    [
+      ["comment:<!-- the action -->"],
+      [
+        "tag:button",
+        "attr:class",
+        'string:"button"',
+        "attr:disabled",
+        "entity:&amp;",
+        "tag:button",
+      ],
+    ],
+  );
+  // SVG and XML read the same way; a value may run across lines, and unquoted values are values.
+  assert.deepEqual(markedTokens('<svg viewBox="0 0\n 24 24"><path d=M2 /></svg>', "svg"), [
+    ["tag:svg", "attr:viewBox", 'string:"0 0'],
+    ['string: 24 24"', "tag:path", "attr:d", "string:M2", "tag:svg"],
+  ]);
+  assert.deepEqual(markedTokens('<?xml version="1.0"?>', "xml"), [
+    ["tag:xml", "attr:version", 'string:"1.0"'],
+  ]);
+  // A `<` that does not open a tag, and an `&` that is not a reference, stay text.
+  assert.deepEqual(markedTokens("<p>a < b && c</p>", "html"), [["tag:p", "tag:p"]]);
+  // Style and script elements are read in their own languages.
+  assert.deepEqual(
+    markedTokens('<style>/* x */ a { b: "c" }</style><script>const n = 2;</script>', "html"),
+    [
+      [
+        "tag:style",
+        "comment:/* x */",
+        "attr:b",
+        'string:"c"',
+        "tag:style",
+        "tag:script",
+        "keyword:const",
+        "number:2",
+        "tag:script",
+      ],
+    ],
+  );
+  // Each new kind is a class a theme can colour, and the kit's stylesheet colours it.
+  const html = renderToStaticMarkup(
+    h(Editorial.CodeBlock, { code: '<a href="/x">A &amp; B</a>', language: "html" }),
+  );
+  assert.match(html, /class="fux-tok-tag">a</);
+  assert.match(html, /class="fux-tok-attr">href</);
+  assert.match(html, /class="fux-tok-entity">&amp;amp;</);
+  const css = read("editorial/editorial.css");
+  for (const kind of ["tag", "attr", "entity"]) {
+    assert.match(css, new RegExp(`\\.fux-tok-${kind} \\{\\n  color:`), `${kind} has a colour`);
+  }
+});
+
+test("JSX in tsx and jsx marks tag and attribute names, and leaves generics and comparisons alone", () => {
+  assert.deepEqual(
+    markedTokens(
+      'return (\n  <Tabs value="ready" onChange={(v) => set(v ? 1 : 2)}>\n    <Tab id="a">Wait for it</Tab>\n    {items.map((i) => <Item key={i} />)}\n  </Tabs>\n);',
+      "tsx",
+    ),
+    [
+      ["keyword:return"],
+      ["tag:Tabs", "attr:value", 'string:"ready"', "attr:onChange", "number:1", "number:2"],
+      ["tag:Tab", "attr:id", 'string:"a"', "tag:Tab"],
+      ["tag:Item", "attr:key"],
+      ["tag:Tabs"],
+      [],
+    ],
+  );
+  assert.deepEqual(markedTokens("const el = <></>;", "jsx"), [["keyword:const"]]);
+  assert.deepEqual(markedTokens("const s = useState<string>(a < b);", "tsx"), [["keyword:const"]]);
+  assert.deepEqual(markedTokens("const f = <T extends X>(v: T) => v;", "tsx"), [
+    ["keyword:const", "keyword:extends"],
+  ]);
+  assert.deepEqual(markedTokens("const f = <T,>(v: T) => v;", "tsx"), [["keyword:const"]]);
+  // Plain TypeScript never reads markup.
+  assert.deepEqual(markedTokens('const x = <Tab id="a" />;', "ts"), [
+    ["keyword:const", 'string:"a"'],
+  ]);
+});
+
+test("CSS marks property names and at-rules, and leaves selectors alone", () => {
+  assert.deepEqual(
+    markedTokens(
+      '@media (max-width: 40rem) {\n  a:hover, .tag::before { --gap: 4px; color: var(--fg); content: "{"; }\n}',
+      "css",
+    ),
+    [
+      ["keyword:@media", "number:40"],
+      ["attr:--gap", "number:4", "attr:color", "attr:content", 'string:"{"'],
+      [],
+    ],
+  );
+  // A selector with a pseudo-class on its own line is not a declaration.
+  assert.deepEqual(markedTokens("a:focus-visible\n{\n  -webkit-appearance: none;\n}", "css"), [
+    [],
+    [],
+    ["attr:-webkit-appearance"],
+    [],
+  ]);
+});
+
+test("JSON keys are names, and Markdown marks headings, code and link targets", () => {
+  assert.deepEqual(markedTokens('{ "key": "APPROVAL-1", "n": 3 }', "json"), [
+    ['attr:"key"', 'string:"APPROVAL-1"', 'attr:"n"', "number:3"],
+  ]);
+  assert.deepEqual(
+    markedTokens(
+      '# durastate\n\nRun `npx durastate list`, then read [the docs](https://durastate.dev).\n\n```sh\nnpx durastate start approval # go\n```\n<img alt="logo">',
+      "md",
+    ),
+    [
+      ["keyword:# durastate"],
+      [],
+      ["string:`npx durastate list`", "string:https://durastate.dev"],
+      [],
+      [],
+      ["comment:# go"],
+      [],
+      ["tag:img", "attr:alt", 'string:"logo"'],
+    ],
+  );
 });
 
 test("a file tree reads indented text, notes and the marked entry", () => {
