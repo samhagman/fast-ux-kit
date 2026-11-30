@@ -14,7 +14,7 @@ const { TooltipProvider } = await import("../src/components/ui/tooltip.js");
  * the browser check (scripts/test-machine-presentation-browser.mjs) measures the real thing, and
  * checks that a phone-width box keeps the plain canvas (jsdom cannot run the phone shell).
  */
-const rootWidth = 1280;
+let rootWidth = 1280;
 let canvas = { width: 1280, height: 720 };
 let content = { width: 800, height: 600 };
 const observers = new Set<FakeResizeObserver>();
@@ -117,6 +117,7 @@ afterEach(() => {
   cleanup();
   canvas = { width: 1280, height: 720 };
   content = { width: 800, height: 600 };
+  rootWidth = 1280;
 });
 
 // An invented order: placed, then packed or cancelled.
@@ -280,8 +281,38 @@ test("graph default: the full view is unchanged (toolbar, status bar, inspector,
   assert.equal(container.querySelector("[inert]"), null);
   const pane = container.querySelector<HTMLElement>(".react-flow__pane")!;
   assert.ok(pane.classList.contains("draggable"), "the pane pans");
-  assert.ok(container.querySelector(".react-flow__attribution"), "the attribution shows");
   assert.ok(container.querySelector(".react-flow__background"), "the dot grid shows");
+});
+
+/** Any React Flow credit: its own attribution panel, or a "React Flow" link or text anywhere. */
+function credits(root: Element) {
+  return {
+    attribution: root.querySelectorAll(".react-flow__attribution").length,
+    links: [...root.querySelectorAll("a[href]")].filter((a) =>
+      /reactflow|xyflow/i.test(a.getAttribute("href") ?? ""),
+    ).length,
+    text: /react\s*flow/i.test(root.textContent ?? ""),
+  };
+}
+
+test("graph default: no React Flow credit in the full desktop view", async () => {
+  const { container } = graph();
+  await settle();
+  assert.equal(!!container.querySelector("[data-mv-statusbar]"), true, "the full desktop view");
+  assert.deepEqual(credits(container), { attribution: 0, links: 0, text: false });
+});
+
+test("graph default: no React Flow credit in the full phone view, nor in its status bar", async () => {
+  rootWidth = 375;
+  const { container } = graph();
+  await settle();
+  assert.equal(
+    !!container.querySelector("[data-slot=machine-peek], [data-slot=machine-sheet-host]"),
+    true,
+    "the phone shell",
+  );
+  assert.equal(!!container.querySelector("[data-mv-statusbar]"), true, "the phone status bar");
+  assert.deepEqual(credits(container), { attribution: 0, links: 0, text: false });
 });
 
 /** A host run of the order, now in Packed. */

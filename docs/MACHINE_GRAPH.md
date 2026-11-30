@@ -3,6 +3,9 @@
 The polished canvas is `MachineGraphView` from `@samhagman/fast-ux-kit/machine-graph`.
 It uses shared shadcn-style controls and Base UI, React Flow for the canvas, and
 ELK for layout. Import `tokens.css` and `machine-graph.css` for the supplied skin.
+The view shows no React Flow credit, on the desktop or on a phone: React Flow is
+MIT licensed, so no attribution is required. Its license stays in
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ```tsx
 import { MachineGraphView } from "@samhagman/fast-ux-kit/machine-graph";
@@ -42,7 +45,7 @@ document. The default, `chrome="full"`, is the workspace described here.
 | With `chrome="none"`           | What happens                                                    |
 | ------------------------------ | --------------------------------------------------------------- |
 | Toolbar, status bar, inspector | Not drawn; nor are the minimap, zoom and Fit controls, palette  |
-| Ground                         | Plain surface: no dot grid and no React Flow attribution        |
+| Ground                         | Plain surface: no dot grid                                      |
 | A box under 768px wide         | Still the plain canvas: no peek bar or sheet                    |
 | Fit                            | The whole machine, centred with a margin, refitted on resize    |
 | Pointer, wheel, keys           | Nothing pans, zooms, drags or selects; the page scrolls past it |
@@ -54,8 +57,7 @@ or transition is a tab stop; the image's description names the states and says
 each transition as "EVENT [guard] from Source to Target" (up to 40 of each). The view is the one machine `document.rootId` names: a
 submachine cannot be opened from a picture. An inspection session still marks
 its active states. The machine sits on the `--surface` colour with nothing drawn
-behind it; React Flow's attribution is left out (React Flow is MIT licensed, so
-the notice is not required; the full view keeps it).
+behind it.
 
 ### Sending an event
 

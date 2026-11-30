@@ -661,12 +661,8 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
             // Chromeless is the machine on a plain ground: no dot grid behind it.
             still && "!bg-surface",
           )}
-          // MIT attribution stays visible in the workspace. Desktop: React Flow's own, at the logical
-          // end of the canvas. Phone: it moves into the status bar (MachineStatusBar), so it never
-          // prints over a note or a state above the peek bar or sheet. Chromeless shows the machine
-          // alone, so it has none (React Flow is MIT: the notice is not required).
-          attributionPosition={dir === "rtl" ? "bottom-left" : "bottom-right"}
-          proOptions={{ hideAttribution: chrome.compact || still }}
+          // No React Flow credit in any view: React Flow is MIT, so the notice is not required.
+          proOptions={{ hideAttribution: true }}
           data-mode={mv.mode}
           aria-label={`${mv.graph.label} statechart`}
         >
@@ -698,7 +694,7 @@ export const MachineCanvas = React.memo(function MachineCanvas() {
               zoomable
               position={dir === "rtl" ? "bottom-left" : "bottom-right"}
               ariaLabel="Minimap"
-              className="!m-3 !mb-7 !rounded-lg !border !border-border !bg-surface !shadow-none"
+              className="!m-3 !rounded-lg !border !border-border !bg-surface !shadow-none"
               maskColor="color-mix(in oklab, var(--foreground) 6%, transparent)"
               nodeColor={(node) =>
                 mv.activeSet.has(node.id)

@@ -3,7 +3,8 @@
 // widths, light and dark, left to right and right to left, on a plain ground (no dot grid, no React
 // Flow attribution); it refits when the box resizes; the wheel and a drag stay the page's. The graph
 // is one named image with no tab stops. The tree is one named group whose only tab stops are its
-// fold buttons, and folding a container refits it, still whole and centred.
+// fold buttons, and folding a container refits it, still whole and centred. The full graph shows no
+// React Flow credit either, at desktop or phone width.
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -411,15 +412,28 @@ try {
   check("control: the full view has its toolbar", peek === 1);
   const fullMarks = await page.evaluate(
     (g) => ({
-      attribution: document.querySelectorAll(`${g} .react-flow__attribution`).length,
       grid: document.querySelectorAll(`${g} .react-flow__background`).length,
     }),
     full,
   );
+  check("control: the full graph keeps its dot grid", fullMarks.grid === 1, fullMarks);
+  // No React Flow credit anywhere in the full view: not its attribution panel, not a link, not text.
+  const credits = (g) =>
+    page.evaluate((g) => {
+      const view = document.querySelector(g);
+      return {
+        attribution: view.querySelectorAll(".react-flow__attribution").length,
+        links: [...view.querySelectorAll("a[href]")].filter((a) =>
+          /reactflow|xyflow/i.test(a.getAttribute("href") ?? ""),
+        ).length,
+        text: /react\s*flow/i.test(view.innerText),
+      };
+    }, g);
+  const desktopCredits = await credits(full);
   check(
-    "control: the full graph keeps React Flow's attribution and its dot grid",
-    fullMarks.attribution === 1 && fullMarks.grid === 1,
-    fullMarks,
+    "the full graph at 1280px shows no React Flow credit",
+    desktopCredits.attribution === 0 && desktopCredits.links === 0 && !desktopCredits.text,
+    desktopCredits,
   );
   await page
     .locator(full)
@@ -430,6 +444,15 @@ try {
     "control: the full view at 375px is the phone shell (peek bar)",
     (await page.locator(`${full} [data-slot=machine-peek]`).count()) === 1,
   );
+  const phoneCredits = await credits(full);
+  check(
+    "the full graph at 375px shows no React Flow credit, in its status bar or anywhere",
+    phoneCredits.attribution === 0 && phoneCredits.links === 0 && !phoneCredits.text,
+    phoneCredits,
+  );
+  await page
+    .locator(full)
+    .screenshot({ path: resolve(artifacts, "control-graph-full-375-light.png") });
   // Control: the full tree keeps its dot grid and its navigable tree.
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${base}#/machine-tree`);

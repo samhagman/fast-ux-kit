@@ -525,10 +525,10 @@ function MachineGraphInner(props: MachineGraphViewProps) {
 
 /**
  * The desktop view's own sonner toaster. The page's toaster sits in the window's corner, which is
- * exactly where a full-height view keeps its status bar ("valid", "?") and the React Flow
- * attribution, and the view's own end corner is the inspector (its "Delete state" row). So this
- * one is pinned to the CANVAS column's end corner, just above the status bar, the attribution
- * and the minimap, and follows the view as it resizes, scrolls or opens and closes the inspector.
+ * exactly where a full-height view keeps its status bar ("valid", "?"), and the view's own end
+ * corner is the inspector (its "Delete state" row). So this one is pinned to the CANVAS column's
+ * end corner, just above the status bar and the minimap, and follows the view as it resizes,
+ * scrolls or opens and closes the inspector.
  * In RTL that corner is the canvas's bottom-left. Phones use the shared per-instance touch toaster
  * (`MachineToasterHost`, under the view's toolbar) instead.
  *
@@ -548,10 +548,10 @@ function ViewToaster({ id, direction }: { readonly id: string; readonly directio
       const view = el.getBoundingClientRect();
       const canvas =
         el.querySelector<HTMLElement>("[data-mv-column]")?.getBoundingClientRect() ?? view;
-      // Clear of the status bar and of React Flow's attribution and minimap in the canvas corner above it.
+      // Clear of the status bar and of the minimap in the canvas corner above it.
       const floor = Math.min(
         view.bottom,
-        ...["[data-mv-statusbar]", ".react-flow__attribution", ".react-flow__minimap"].map(
+        ...["[data-mv-statusbar]", ".react-flow__minimap"].map(
           (q) => el.querySelector(q)?.getBoundingClientRect().top ?? Infinity,
         ),
       );

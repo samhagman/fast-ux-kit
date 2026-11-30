@@ -183,17 +183,6 @@
   animation: mv-flow 1.4s linear 1 forwards;
 }
 
-.machine-flow .react-flow__attribution {
-  background: transparent;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  opacity: 0.45;
-  padding: 2px 6px;
-}
-.machine-flow .react-flow__attribution a {
-  color: var(--muted-foreground);
-}
-
 /* A slow controlled host is answering: a 1px indeterminate hairline under the toolbar. */
 .mv-saving {
   background: linear-gradient(90deg, transparent 0%, var(--signal) 50%, transparent 100%) 0 0 / 40%
