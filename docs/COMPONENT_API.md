@@ -73,6 +73,31 @@ and `PasswordInput` take `requiredMessage` too. Typing a value clears the error.
 single option ID. `CheckboxGroup` uses an array of option IDs. Options expose
 `id`, `label` and optional `disabled`.
 
+When each choice is a picture or a block of content rather than a line of text,
+give `RadioGroup` `RadioCard` children instead of `options`. Each card is one
+radio: the whole card is clickable, its content names it (or `aria-label` or
+`aria-labelledby` does), and the chosen card takes the selection colour on its
+border, with `data-checked` for a theme to restyle. Cards can sit in your own
+layout, with headings between them, and still form one choice: one Tab stop, and
+the arrow keys move the choice across every card, skipping disabled ones. The
+group lays its children out as a grid with a gap; pass `className` for columns.
+
+```tsx
+<RadioGroup label="Machine to open" value={machine} onValueChange={setMachine}>
+  <h3>Version 3</h3>
+  <div className="cards">
+    <RadioCard value="approval@3">
+      <MachinePreview id="approval@3" />
+      <span>approval@3</span>
+    </RadioCard>
+    <RadioCard value="refund@3">
+      <MachinePreview id="refund@3" />
+      <span>refund@3</span>
+    </RadioCard>
+  </div>
+</RadioGroup>
+```
+
 ## Collections and navigation
 
 `Select` and `ComboBox` accept labeled options and report selected IDs through
