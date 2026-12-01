@@ -204,6 +204,64 @@
   gap: 1.25rem;
 }
 
+/* Button loading: Rail -------------------------------------------------------------------- */
+/* A 1px hairline just under the label, in the button's own text colour. It draws in from the
+   start edge, then lifts off at the end edge and draws again. It hangs off the label's box, so
+   the label and the button's width never change, and it stays inside the button's padding. */
+[data-slot="button-loading-rail"] {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(100% + var(--fux-button-rail-gap, 3px));
+  block-size: 1px;
+  background: currentColor;
+  pointer-events: none;
+  clip-path: inset(0 33.333% 0 0);
+}
+[data-slot="button-loading-rail"]:dir(rtl) {
+  clip-path: inset(0 0 0 33.333%);
+}
+[data-slot="button"]:is([data-size="xs"]) {
+  --fux-button-rail-gap: 1px;
+}
+[data-slot="button"]:is([data-size="sm"], [data-size="icon-xs"], [data-size="icon-sm"]) {
+  --fux-button-rail-gap: 2px;
+}
+[data-slot="button"]:is([data-size="xl"], [data-size="icon-xl"]) {
+  --fux-button-rail-gap: 4px;
+}
+@keyframes fux-button-rail {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  45%,
+  55% {
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+@keyframes fux-button-rail-rtl {
+  0% {
+    clip-path: inset(0 0 0 100%);
+  }
+  45%,
+  55% {
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="button-loading-rail"] {
+    animation: fux-button-rail var(--fux-button-rail-duration, 2.4s) var(--ease-standard) infinite;
+  }
+  [data-slot="button-loading-rail"]:dir(rtl) {
+    animation-name: fux-button-rail-rtl;
+  }
+}
+
 /* Progress ------------------------------------------------------------------------------- */
 @keyframes fux-progress-sweep {
   from {
@@ -226,6 +284,9 @@
   }
   .fux-toolbar-button:active:not(:disabled) {
     transform: none;
+  }
+  [data-slot="button-loading-rail"] {
+    animation: none;
   }
   .fux-progress-indicator[data-indeterminate] {
     animation: none;

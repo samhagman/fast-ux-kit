@@ -10,7 +10,6 @@ import {
   FilterIcon,
   ItalicIcon,
   ListIcon,
-  Loader2Icon,
   PlusIcon,
   RefreshCwIcon,
   SettingsIcon,
@@ -291,6 +290,45 @@ function PeopleSearch({ report }: { report: (value: unknown) => void }) {
 const Lead = ({ children }: { children: React.ReactNode }) => (
   <div className="w-full max-w-md">{children}</div>
 );
+const loadingVariants = [
+  "default",
+  "secondary",
+  "outline",
+  "ghost",
+  "destructive",
+  "link",
+] as const;
+const loadingSizes = [
+  "xs",
+  "sm",
+  "default",
+  "lg",
+  "xl",
+  "icon-xs",
+  "icon-sm",
+  "icon",
+  "icon-lg",
+  "icon-xl",
+] as const;
+/** A loading button: the label stays; the doing and done words go to a polite live region. */
+function LoadingButtonDemo() {
+  const [state, setState] = React.useState<"idle" | "sending" | "sent">("idle");
+  React.useEffect(() => {
+    if (state !== "sending") return;
+    const timer = window.setTimeout(() => setState("sent"), 3000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <C.Button loading={state === "sending"} onClick={() => setState("sending")}>
+        Send answer
+      </C.Button>
+      <span role="status" className="text-sm text-muted-foreground">
+        {state === "sending" ? "Sending…" : state === "sent" ? "Sent." : ""}
+      </span>
+    </div>
+  );
+}
 /** The main example for actions: sized to its content. */
 const LeadRow = ({ children }: { children: React.ReactNode }) => (
   <div className="flex flex-wrap items-center gap-3">{children}</div>
@@ -376,24 +414,35 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
             Delete
           </C.Button>
         </Variants>
+        <Variants title="Loading">
+          <LoadingButtonDemo />
+        </Variants>
+        <Variants title="Loading, every variant and size">
+          {loadingVariants.map((variant) => (
+            <C.Button key={variant} variant={variant} loading>
+              Send answer
+            </C.Button>
+          ))}
+          {loadingSizes.map((size) =>
+            size.startsWith("icon") ? (
+              <C.IconButton key={size} label="Refresh" variant="outline" size={size} loading>
+                <RefreshCwIcon />
+              </C.IconButton>
+            ) : (
+              <C.Button key={size} variant="outline" size={size} loading>
+                Publish
+              </C.Button>
+            ),
+          )}
+        </Variants>
         <Variants title="States">
           <C.Button disabled>Disabled</C.Button>
           <C.Button variant="outline" disabled>
             Disabled
           </C.Button>
-          <C.Button aria-busy="true" disabled>
-            <Loader2Icon
-              className="animate-spin motion-reduce:animate-none"
-              data-icon="inline-start"
-            />
-            Saving
-          </C.Button>
-          <C.Button variant="outline" aria-busy="true" disabled>
-            <Loader2Icon
-              className="animate-spin motion-reduce:animate-none"
-              data-icon="inline-start"
-            />
-            Refreshing
+          <C.Button loading>Save</C.Button>
+          <C.Button variant="outline" loading>
+            Refresh
           </C.Button>
           <C.Button aria-invalid="true" variant="outline">
             Invalid
@@ -441,8 +490,8 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
           <C.IconButton label="Download" variant="outline" disabled>
             <DownloadIcon />
           </C.IconButton>
-          <C.IconButton label="Refreshing" variant="outline" aria-busy="true" disabled>
-            <Loader2Icon className="animate-spin motion-reduce:animate-none" />
+          <C.IconButton label="Refresh" variant="outline" loading>
+            <RefreshCwIcon />
           </C.IconButton>
         </Variants>
       </>
