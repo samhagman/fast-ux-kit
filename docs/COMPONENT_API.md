@@ -36,6 +36,50 @@ import { Button, Field, Checkbox, Slider } from "@samhagman/fast-ux-kit/componen
 <Slider label="Volume" value={volume} onValueChange={setVolume} min={0} max={100} />;
 ```
 
+### Loading buttons
+
+`<Button loading>` shows that the button is working without changing its label, its
+place or its width:
+
+- It is disabled but keeps keyboard focus (Base UI's `disabled` with
+  `focusableWhenDisabled`): clicks, Enter and Space do nothing, and focus stays on it.
+  It carries `aria-busy="true"`, `aria-disabled="true"`, `data-disabled` and
+  `data-loading`.
+- It takes the theme's disabled look, with the progress pointer instead of the
+  not-allowed one. Hovering and pressing change nothing. A theme that styles disabled
+  buttons on `[data-disabled]` styles a loading one too; `[data-loading]` is there for
+  a theme's own loading rules. The default theme draws disabled at 50% opacity; a
+  loading `destructive` button is drawn at 75% instead, so Rail keeps 3:1 against its
+  tinted ground.
+- It draws Rail: a 1px hairline just under the label, in the button's text colour
+  (`currentColor`), that draws in from the start edge, then lifts off at the end edge
+  and draws again, every 2.4s (`--fux-button-rail-duration`). It sits 3px under the
+  label (`--fux-button-rail-gap`: 1px at `xs`; 2px at `sm`, `icon-xs` and `icon-sm`;
+  4px at `xl` and `icon-xl`), inside the button's padding. Icon-only sizes draw it
+  under the icon. It is `aria-hidden`. Under `prefers-reduced-motion: reduce` it holds
+  still under the first two thirds of the label. It follows the writing direction.
+- A button that takes `loading`, `true` or `false`, wraps its content in one
+  `data-slot="button-label"` box (an inline flex row with the button's own gap), so the
+  label is never remounted when a load starts or ends. Without the prop, the markup is
+  unchanged.
+- With `asChild`, the child is the button: it gets the same attributes and blocks
+  activation (a link does not navigate while loading; pass `nativeButton={false}` for a
+  non-button child, as usual), and its own content moves into the label box so Rail can
+  hang under it.
+
+The kit does not announce anything, and it has no announcer part. Pair a loading
+button with a polite live region on the page, and put the doing words and the done
+words there, not in the button:
+
+```tsx
+<Button loading={sending} onClick={send}>
+  Send answer
+</Button>
+<span role="status" className="sr-only">
+  {sending ? "Sending…" : sent ? "Sent." : ""}
+</span>
+```
+
 `ToggleButtonGroup` takes an array of pressed item values, like Base UI's toggle
 group. Items share borders by default (`variant="outline"`, `spacing={0}`). A
 hovered item takes the muted tint; a selected item keeps its selected look under
