@@ -843,12 +843,24 @@ export function CheckboxGroup({
   );
 }
 
-export interface RadioGroupProps
-  extends Omit<React.ComponentProps<typeof RadioGroupPrimitive>, "children">, ChoiceGroupExtras {}
+type RadioGroupBase = Omit<React.ComponentProps<typeof RadioGroupPrimitive>, "children"> &
+  Omit<ChoiceGroupExtras, "options">;
+
+/**
+ * Either `options`, drawn as a radio and its label per row, or `children` holding `RadioCard`s: cards
+ * that carry any content, such as a picture and a name. Cards may sit in the consumer's own layout,
+ * with headings between them; they still form one choice, one Tab stop, moved with the arrow keys.
+ */
+export type RadioGroupProps = RadioGroupBase &
+  (
+    | { options: ChoiceGroupExtras["options"]; children?: never }
+    | { options?: never; children: React.ReactNode }
+  );
 
 export function RadioGroup({
   label,
   options,
+  children,
   hint,
   error,
   orientation = "vertical",
@@ -864,32 +876,62 @@ export function RadioGroup({
       <RadioGroupPrimitive
         {...props}
         className={componentClasses(
-          cn("flex", orientation === "horizontal" ? "flex-row flex-wrap gap-x-6" : "flex-col"),
+          options
+            ? cn("flex", orientation === "horizontal" ? "flex-row flex-wrap gap-x-6" : "flex-col")
+            : "grid gap-3",
           props.className,
         )}
       >
-        {options.map((option) => (
-          <Choice
-            key={option.id}
-            label={option.label}
-            description={option.description}
-            inset={26}
-            control={(describedBy) => (
-              <RadioPrimitive.Root
-                value={option.id}
-                disabled={option.disabled}
-                aria-describedby={describedBy}
-                aria-invalid={error ? true : undefined}
-                className="relative mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-input transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/15 data-checked:border-selection data-checked:bg-selection data-disabled:opacity-50 dark:bg-input/30 dark:data-checked:bg-selection"
-              >
-                <RadioPrimitive.Indicator className="fux-radio-indicator block size-1.5 rounded-full bg-selection-foreground motion-safe:transition motion-safe:duration-150 motion-safe:starting:scale-50 motion-safe:starting:opacity-0" />
-              </RadioPrimitive.Root>
-            )}
-          />
-        ))}
+        {options
+          ? options.map((option) => (
+              <Choice
+                key={option.id}
+                label={option.label}
+                description={option.description}
+                inset={26}
+                control={(describedBy) => (
+                  <RadioPrimitive.Root
+                    value={option.id}
+                    disabled={option.disabled}
+                    aria-describedby={describedBy}
+                    aria-invalid={error ? true : undefined}
+                    className="relative mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-input transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/15 data-checked:border-selection data-checked:bg-selection data-disabled:opacity-50 dark:bg-input/30 dark:data-checked:bg-selection"
+                  >
+                    <RadioPrimitive.Indicator className="fux-radio-indicator block size-1.5 rounded-full bg-selection-foreground motion-safe:transition motion-safe:duration-150 motion-safe:starting:scale-50 motion-safe:starting:opacity-0" />
+                  </RadioPrimitive.Root>
+                )}
+              />
+            ))
+          : children}
       </RadioGroupPrimitive>
       <GroupMessages id={id} hint={hint} error={error} />
     </FieldsetPrimitive.Root>
+  );
+}
+
+export type RadioCardProps = Omit<
+  React.ComponentProps<typeof RadioPrimitive.Root>,
+  "render" | "nativeButton"
+>;
+
+/**
+ * One choice in a `RadioGroup`, drawn as a card that holds any content: a picture, a name, a line of
+ * detail. The whole card is the radio, named by its content (or `aria-label`/`aria-labelledby`). The
+ * chosen card takes the selection colour on its border.
+ */
+export function RadioCard({ className, children, ...props }: RadioCardProps) {
+  return (
+    <RadioPrimitive.Root
+      render={<div />}
+      data-slot="radio-card"
+      {...props}
+      className={componentClasses(
+        "relative flex min-w-0 cursor-pointer flex-col items-start gap-2 rounded-lg border border-border bg-card p-3 text-start text-card-foreground outline-none transition-[border-color,box-shadow] duration-(--fux-motion-duration) ease-(--ease-standard) motion-reduce:transition-none hover:border-muted-foreground/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 aria-invalid:border-destructive data-checked:border-selection data-checked:shadow-[inset_0_0_0_1px_var(--color-selection)] data-disabled:cursor-not-allowed data-disabled:opacity-50 data-disabled:hover:border-border",
+        className,
+      )}
+    >
+      {children}
+    </RadioPrimitive.Root>
   );
 }
 

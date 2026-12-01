@@ -769,6 +769,36 @@ export const basicFixtures: Readonly<Record<string, ComponentFixture>> = {
             error="Pick a plan to continue."
           />
         </Variants>
+        <Variants title="Cards" layout="stack">
+          <C.RadioGroup label="Machine to open" defaultValue="approval@3">
+            <C.Eyebrow>Version 3</C.Eyebrow>
+            <C.Grid min="10rem" gap="sm">
+              {["approval@3", "refund@3", "onboarding@3"].map((id) => (
+                <C.RadioCard key={id} value={id}>
+                  <C.Text size="sm" tone="muted">
+                    {id.startsWith("approval") ? "4 states · 1 person" : "3 states"}
+                  </C.Text>
+                  <C.Text>{id}</C.Text>
+                </C.RadioCard>
+              ))}
+            </C.Grid>
+            <C.Eyebrow>Version 2</C.Eyebrow>
+            <C.Grid min="10rem" gap="sm">
+              <C.RadioCard value="approval@2">
+                <C.Text size="sm" tone="muted">
+                  4 states · 2 people
+                </C.Text>
+                <C.Text>approval@2</C.Text>
+              </C.RadioCard>
+              <C.RadioCard value="refund@2" disabled>
+                <C.Text size="sm" tone="muted">
+                  Retired
+                </C.Text>
+                <C.Text>refund@2</C.Text>
+              </C.RadioCard>
+            </C.Grid>
+          </C.RadioGroup>
+        </Variants>
       </>
     ),
     '[role="radiogroup"]',
